@@ -5,6 +5,7 @@ import { foodPicker, scaled } from '../foodpicker.js';
 import { esc, uid, num, openSheet, toast, todayStr, weekdayIndex, shareFile, DAYS, DAYS_SHORT } from '../util.js';
 import { mealSnapshot, latestWeight } from '../calc.js';
 import { ACTIVITY, GOALS, evaluate, notEligible, generatePlan } from '../nutrition.js';
+import { importSheet, parseDiet } from '../importer.js';
 
 let root;
 let day = 0; // 0 = lunes
@@ -46,7 +47,7 @@ function render() {
     const hasAny = Object.values(state.diet.plan).some((d) => d.length);
     body = `<div class="card empty"><b>${hasAny ? 'Sin comidas este día' : 'Aún no tienes un plan'}</b>
       ${hasAny ? 'Agrega las comidas de este día o cópialas desde otro.' : 'Ingresa el plan que te dio tu nutricionista: comidas, horarios, qué incluye cada una y sus calorías.'}
-      ${hasAny ? '' : '<div class="actions"><button data-act="example">Cargar ejemplo editable</button></div>'}</div>`;
+      ${hasAny ? '' : '<div class="actions"><button class="primary" data-act="import">📥 Importar mi plan</button><button data-act="example">Ver ejemplo</button></div><div class="small muted" style="margin-top:6px">Desde Excel, Word o el texto que te mandó tu nutricionista.</div>'}</div>`;
   } else {
     body = `<div class="card">
       <div class="row between"><div class="mid">${DAYS[day]}</div><div class="amount">${num(total)} <span class="muted small">kcal</span></div></div>
@@ -88,7 +89,7 @@ function render() {
     ${list.length ? '<button data-act="copy">Copiar día</button>' : ''}</div>
     <div class="row" style="justify-content:center;gap:18px;margin-top:14px">
       ${Object.values(state.diet.plan).some((d) => d.length) ? '<button class="ghost sm" data-act="share">Compartir plan</button>' : ''}
-      <button class="ghost sm" data-act="import">Importar plan</button>
+      <button class="ghost sm" data-act="import">📥 Importar plan (Excel, Word o texto)</button>
     </div>
     <input type="file" id="planfile" accept=".json,application/json" hidden>`;
   root.querySelector('#planfile').onchange = (e) => importPlan(e.target.files[0], e.target);
@@ -107,7 +108,7 @@ function onClick(e) {
   else if (act === 'example') loadExample();
   else if (act === 'share') sharePlan();
   else if (act === 'eval') evalSheet();
-  else if (act === 'import') root.querySelector('#planfile').click();
+  else if (act === 'import') importDiet();
 }
 
 // ---------- evaluación y plan guía ----------
@@ -204,6 +205,98 @@ async function sharePlan() {
   } catch {
     toast('No se pudo compartir el plan');
   }
+}
+
+// ---------- importar desde Excel, Word, texto (o el archivo .json de la app) ----------
+const DIET_EXAMPLE = `Lunes a viernes
+Desayuno 08:00: 2 huevos, 1 pan integral, café — 350 kcal
+Colación: 1 yogur proteico (120 kcal, P 15 g)
+Almuerzo 13:30
+- 150 g de pollo a la plancha
+- 1 taza de arroz integral
+- Ensalada libre
+Once 18:00: pan integral con palta
+Cena 21:00: omelette de claras con verduras
+
+Fin de semana
+Desayuno 10:00: panqueques de avena con frutas
+
+Sin días = el mismo plan toda la semana. También sirve una tabla de Excel con columnas:
+Día | Comida | Hora | Alimento | Cantidad | Kcal | Proteínas | Carbohidratos | Grasas`;
+
+function importDiet() {
+  const DN = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  importSheet({
+    title: 'Importar plan de dieta',
+    intro: 'Carga el plan de tu nutricionista tal como lo tienes: Excel, Word, una lista o un mensaje. Antes de guardar ves cómo quedó.',
+    example: DIET_EXAMPLE,
+    accept: '.xlsx,.docx,.csv,.txt,.tsv,.md,.json,text/plain,application/json',
+    // el archivo .json que comparte la app sigue funcionando como antes
+    onFile(file, close) {
+      if (!/\.json$/i.test(file.name)) return false;
+      close();
+      importPlan(file, { value: '' });
+      return true;
+    },
+    build(text) {
+      const { plan, allDays, skipped } = parseDiet(text);
+      const meals = Object.values(plan).reduce((a, d) => a + d.length, 0);
+      if (!meals) return null;
+      const noKcal = new Set(Object.values(plan).flat().filter((m) => !m.kcal).map((m) => m.name)).size;
+      const has = Object.values(state.diet.plan).some((d) => d.length);
+      // días con el mismo menú se muestran juntos ("Lunes a viernes")
+      const groups = [];
+      if (allDays) groups.push(['Todos los días', plan[0]]);
+      else
+        for (let i = 0; i < 7; i++) {
+          if (!plan[i].length) continue;
+          const sig = JSON.stringify(plan[i].map((m) => [m.name, m.time, m.desc, m.kcal]));
+          const g = groups.find((x) => x.sig === sig);
+          if (g) g.days.push(i);
+          else groups.push(Object.assign([null, plan[i]], { sig, days: [i] }));
+        }
+      for (const g of groups)
+        if (g.days) {
+          const d = g.days;
+          const run = d.every((x, k) => !k || x === d[k - 1] + 1);
+          g[0] = d.length === 1 ? DN[d[0]] : run && d.length > 2 ? `${DN[d[0]]} a ${DN[d[d.length - 1]].toLowerCase()}` : d.map((x, k) => (k ? DN[x].toLowerCase() : DN[x])).join(d.length === 2 ? ' y ' : ', ');
+        }
+      const missing = allDays ? [] : DN.filter((_, i) => !plan[i].length);
+      return {
+        count: meals,
+        button: 'Guardar plan',
+        html: `<h3>Así quedó tu plan</h3>
+          ${groups
+            .map(
+              ([n, list]) => `<div class="imp-day"><b>${n}</b> <span class="muted small">· ${num(list.reduce((a, m) => a + m.kcal, 0))} kcal</span>
+              ${list.map((m) => `<div class="imp-meal"><div class="row between"><span><b>${esc(m.name)}</b>${m.time ? ` <span class="muted">${m.time}</span>` : ''}</span><span class="small ${m.kcal ? '' : 'warn'}">${m.kcal ? num(m.kcal) + ' kcal' : 'sin kcal'}</span></div>${m.desc ? `<div class="small muted">${esc(m.desc).replace(/\n/g, ' · ')}</div>` : ''}</div>`).join('')}</div>`
+            )
+            .join('')}
+          ${missing.length ? `<p class="small muted">Sin comidas: ${missing.join(', ')}.</p>` : ''}
+          ${noKcal ? '<p class="small muted">Las comidas "sin kcal" no suman calorías hasta que se las agregues (toca la comida en Dieta y usa el estimador).</p>' : ''}
+          ${skipped.length ? `<p class="small muted">No se usaron ${skipped.length} ${skipped.length === 1 ? 'línea' : 'líneas'}: ${skipped.slice(0, 2).map((x) => `"${esc(x.slice(0, 40))}"`).join(', ')}.</p>` : ''}
+          ${has ? `<div class="seg" id="mode"><button type="button" class="sel" data-m="replace">Reemplazar mi plan</button><button type="button" data-m="add">Agregar a mi plan</button></div>` : ''}`,
+        apply(box) {
+          const add = box.querySelector('#mode .sel')?.dataset.m === 'add';
+          // mismo limpiado y validación que los respaldos
+          const clean2 = normalizePlan(clean(plan));
+          for (let i = 0; i < 7; i++) {
+            const list = (clean2[i] || []).map((m) => ({ ...m, id: uid() }));
+            state.diet.plan[i] = add ? [...state.diet.plan[i], ...list] : list;
+          }
+          save();
+          toast('Plan de dieta guardado 🥗');
+          render();
+        },
+      };
+    },
+  });
+  // elegir Reemplazar / Agregar
+  document.getElementById('sheet-root').addEventListener('click', (e) => {
+    const b = e.target.closest('#mode [data-m]');
+    if (!b) return;
+    b.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b));
+  });
 }
 
 async function importPlan(file, input) {

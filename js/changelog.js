@@ -6,6 +6,16 @@ import { openSheet } from './util.js';
 
 export const CHANGELOG = [
   {
+    v: '4.22',
+    date: '2026-11-15',
+    title: 'Importar rutinas y dietas',
+    items: [
+      '<b>📥 Importa tus rutinas</b> (Ejercicio → Mis rutinas → Importar): desde un Excel, un Word, una nota o lo que te mandó tu entrenador por WhatsApp. Entiende cosas como "Lunes y jueves: Torso" y "Press banca 4x8 70 kg (descanso 2 min)".',
+      '<b>🥗 Importa tu dieta</b> (Dieta → Importar plan): desde Excel, Word o una lista ("Desayuno 08:00: 2 huevos…"), con días, horas, calorías y macros. Las tablas de una fila por alimento suman las calorías de cada comida.',
+      'Antes de guardar ves cómo quedó y puedes editar el texto. Si el archivo es muy antiguo (.xls o .doc), copia y pega su contenido.',
+    ],
+  },
+  {
     v: '4.21',
     date: '2026-11-10',
     title: 'Notas en tus ejercicios',

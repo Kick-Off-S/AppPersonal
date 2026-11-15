@@ -617,3 +617,14 @@ button.mchip { cursor: pointer; color: var(--text); font-weight: 600; }
 .note-chips { margin: 6px 0; }
 .note-chips .mchip { min-height: 32px; padding: 4px 10px; font-size: 12.5px; }
 #exnote { width: 100%; }
+/* importar rutinas y dietas */
+.imp-ex { margin-top: 10px; font-size: 13px; }
+.imp-ex summary { cursor: pointer; color: var(--primary); font-weight: 600; }
+.imp-ex pre { white-space: pre-wrap; font: 12.5px/1.45 ui-monospace, "SF Mono", Menlo, monospace; background: var(--bg); padding: 10px; border-radius: 10px; margin: 8px 0 0; }
+label.imp-r { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); cursor: pointer; }
+label.imp-r b { display: block; }
+label.imp-r small { display: block; color: var(--muted); font-size: 13px; }
+label.imp-r ul { margin: 6px 0 0; padding-left: 18px; font-size: 13.5px; }
+label.imp-r ul b { display: inline; }
+.imp-day { padding: 10px 0; border-top: 1px solid var(--line); }
+.imp-meal { padding: 6px 0 4px 10px; border-left: 2px solid var(--line); margin-top: 6px; }

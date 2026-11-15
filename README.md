@@ -105,5 +105,6 @@ cuenta**, o usa un dominio propio para la app.
 - `js/modules.js`: módulos que cada persona activa en Ajustes (Dieta y salud, Finanzas, Ejercicio, Hábitos, Compras).
 - `js/cards.js`: tarjetas de crédito o débito (cardId en gastos, fijos y préstamos) con gasto del mes y cupo disponible.
 - `js/installments.js`: desglose de cuotas (total, interés y tasa equivalente) para compras y préstamos.
+- `js/importer.js`: importar rutinas y dietas desde Excel (.xlsx), Word (.docx), CSV o texto pegado (lee ZIP/XML sin librerías; vista previa antes de guardar). Ejemplos en `tests/fixtures/`.
 - `js/merchants.js`: categorías de gasto y comercios chilenos comunes; completa la categoría al escribir el detalle.
 - `js/views/*.js`: un archivo por pestaña. Para agregar un módulo: sumarlo en `js/modules.js`, crear sus vistas, registrar sus pestañas (con `module`) en `js/app.js` y sus archivos en `sw.js`.

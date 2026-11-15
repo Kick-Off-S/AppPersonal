@@ -7,6 +7,7 @@ import { lineChart } from '../charts.js';
 import { LIBRARY, MUSCLES, muscleOf, restFor, historyOf, bestBefore, lastSession, records, setsByMuscle, sessionOf, TEMPLATES, startRest, stopRest, SET_TYPES, nextType, startSession, finishSession, cancelSession, streak, monthCount, noteOf, setNote, lastNote } from '../gym.js';
 import { key } from '../merchants.js';
 import { discoverHTML, handleDiscover } from '../modules.js';
+import { importSheet, parseRoutines } from '../importer.js';
 
 // MET aproximados (gasto energético) para estimar calorías: kcal = MET × kg × horas.
 const INTENSITY = { suave: { label: 'Suave', met: 3.5 }, moderada: { label: 'Moderada', met: 5 }, alta: { label: 'Alta', met: 7 } };
@@ -172,7 +173,8 @@ function render() {
         ? list.map((r) => routineCard(r, wd)).join('')
         : `<div class="card empty"><b>${ex().routines.length ? 'Día de descanso' : 'Aún no tienes rutinas'}</b>
           ${ex().routines.length ? 'No hay rutina programada para este día.' : 'Crea tus rutinas (ej: Pierna los lunes, Brazos los miércoles) y se repetirán cada semana.'}
-          <div class="actions">${ex().routines.length ? '<button data-act="adhoc">Hacer una rutina este día</button>' : '<button class="primary" data-act="templates">Rutinas listas</button><button data-act="newr">+ Crear la mía</button>'}</div></div>`
+          <div class="actions">${ex().routines.length ? '<button data-act="adhoc">Hacer una rutina este día</button>' : '<button class="primary" data-act="templates">Rutinas listas</button><button data-act="newr">+ Crear la mía</button>'}</div>
+          ${ex().routines.length ? '' : '<button class="ghost block sm" data-act="import" style="margin-top:8px">📥 ¿Ya tienes tu rutina en Excel, Word o notas? Impórtala</button>'}</div>`
     }
     ${list.length && ex().routines.length > list.length ? '<button class="ghost block" data-act="adhoc">+ Hacer otra rutina este día</button>' : ''}
 
@@ -219,7 +221,8 @@ function render() {
               .join('')
           : '<div class="small muted" style="margin-top:8px">Cada rutina tiene sus ejercicios (series, repeticiones, peso o minutos) y los días en que la haces.</div>'
       }
-      <button class="ghost block sm" data-act="library" style="margin-top:6px">📚 Biblioteca de ejercicios por músculo</button>
+      <button class="ghost block sm" data-act="import" style="margin-top:6px">📥 Importar rutinas (Excel, Word o texto)</button>
+      <button class="ghost block sm" data-act="library">📚 Biblioteca de ejercicios por músculo</button>
     </div>
     ${discoverHTML()}`;
 }
@@ -294,6 +297,7 @@ function onClick(e) {
   else if (act === 'finish') return finishSheet();
   else if (act === 'discard') return discardSheet();
   else if (act === 'library') return librarySheet();
+  else if (act === 'import') return importRoutines();
   else if (act === 'addex') {
     const r = ex().routines.find((x) => x.id === rid);
     return librarySheet({
@@ -652,6 +656,81 @@ function librarySheet({ title = 'Biblioteca de ejercicios', onPick } = {}) {
         onPick(name);
       })
   );
+}
+
+// ---------- importar rutinas desde Excel, Word o texto ----------
+const IMPORT_EXAMPLE = `Lunes y jueves: Torso
+Press banca 4x8 70kg (descanso 2 min)
+Remo con barra 4 x 10 - 60 kg
+Press militar 3 series de 12
+Curl bíceps 3x12-15 RIR 1
+
+Martes y viernes: Pierna
+Sentadilla 4x8-10 80 kg
+Hip thrust 4x12 100 kg
+Plancha 3x 45 s
+Trote 20 min
+
+También sirve una tabla de Excel con columnas:
+Día | Ejercicio | Series | Reps | Peso | Descanso | Notas`;
+
+const exTxt = (it) =>
+  [it.sets ? (it.reps ? `${it.sets}×${it.reps}` : `${it.sets} series`) : it.reps ? `${it.reps} reps` : '', it.kg ? `${kgTxt(it.kg)} kg` : '', it.mins ? `${it.mins} min` : '', it.rest ? `descanso ${it.rest >= 60 && it.rest % 60 === 0 ? it.rest / 60 + ' min' : it.rest + ' s'}` : '', it.note]
+    .filter(Boolean)
+    .join(' · ');
+function importRoutines() {
+  importSheet({
+    title: 'Importar rutinas',
+    intro: 'Usa la rutina que ya tienes: un Excel, un Word, una nota o lo que te mandó tu entrenador por WhatsApp. Antes de guardar ves cómo quedó.',
+    example: IMPORT_EXAMPLE,
+    accept: '.xlsx,.docx,.csv,.txt,.tsv,.md,text/plain',
+    build(text) {
+      const { routines, skipped } = parseRoutines(text);
+      const DS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+      return {
+        count: routines.length,
+        button: `Importar ${routines.length === 1 ? 'la rutina' : `${routines.length} rutinas`}`,
+        html: `<h3>Así quedaron tus rutinas</h3>
+          <p class="small muted" style="margin-top:0">Desmarca las que no quieras. Después puedes editarlas como cualquier rutina.</p>
+          ${routines
+            .map(
+              (r, i) => `<label class="imp-r"><input type="checkbox" class="switch" data-r="${i}" checked>
+              <span class="grow"><b>${esc(r.name)}</b><small>${r.days.length ? r.days.map((d) => DS[d]).join(' · ') : 'Sin día fijo (elígelo al editarla)'} · ${r.items.length} ${r.items.length === 1 ? 'ejercicio' : 'ejercicios'}</small>
+              <ul>${r.items.map((it) => `<li><b>${esc(it.name)}</b>${exTxt(it) ? ` <span class="muted">— ${esc(exTxt(it))}</span>` : ''}</li>`).join('')}</ul></span></label>`
+            )
+            .join('')}
+          ${skipped.length ? `<p class="small muted">No se entendieron ${skipped.length} ${skipped.length === 1 ? 'línea' : 'líneas'}: ${skipped.slice(0, 3).map((x) => `"${esc(x.slice(0, 40))}"`).join(', ')}${skipped.length > 3 ? '…' : ''}</p>` : ''}`,
+        apply(box) {
+          const pick = [...box.querySelectorAll('[data-r]')].filter((c) => c.checked).map((c) => routines[+c.dataset.r]);
+          if (!pick.length) return toast('Marca al menos una rutina'), false;
+          for (const r of pick) {
+            const sets = r.items.reduce((a, it) => a + (it.sets || 0), 0);
+            ex().routines.push({
+              id: uid(),
+              name: r.name.slice(0, 40),
+              days: r.days,
+              mins: Math.min(150, Math.max(30, Math.round(sets * 2.5 + r.items.reduce((a, it) => a + (it.mins || 0), 0)))) || 60,
+              intensity: 'moderada',
+              items: r.items.map((it) => ({
+                id: uid(),
+                // si el nombre coincide con la biblioteca, se usa su forma (así suma al historial y al músculo)
+                name: (LIBRARY.find((e) => key(e.name) === key(it.name))?.name || it.name).slice(0, 40),
+                sets: Math.min(20, it.sets || 0),
+                reps: String(it.reps || ''),
+                kg: it.kg || 0,
+                mins: it.mins || 0,
+                note: (it.note || '').slice(0, 60),
+                rest: it.rest || 0,
+              })),
+            });
+          }
+          save();
+          toast(`${pick.length === 1 ? 'Rutina importada' : `${pick.length} rutinas importadas`} 💪`);
+          render();
+        },
+      };
+    },
+  });
 }
 
 // Rutinas listas para usar (se agregan a las tuyas y se pueden editar).
