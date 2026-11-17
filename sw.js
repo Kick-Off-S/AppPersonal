@@ -1,6 +1,6 @@
 // Service worker: deja la app disponible sin internet.
 // Sube VERSION cada vez que cambies archivos para que los teléfonos se actualicen.
-const VERSION = 'gp-v45';
+const VERSION = 'gp-v46';
 const SHELL = [
   './',
   'index.html',
@@ -37,6 +37,7 @@ const SHELL = [
   'js/gym.js',
   'js/telemetry.js',
   'js/importer.js',
+  'js/install.js',
   'js/vendor/zxing.min.js',
   'js/views/today.js',
   'js/views/diet.js',

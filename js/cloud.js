@@ -42,7 +42,7 @@ async function api(method, path, body) {
 
 // ---------- notificaciones ----------
 export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export { isIOS } from './util.js';
 export const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 export const NOTIF_DEFAULTS = { meds: true, meals: true, habits: '21:00', exercise: '18:00', water: false, bills: '09:00', details: true };

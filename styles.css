@@ -628,3 +628,6 @@ label.imp-r ul { margin: 6px 0 0; padding-left: 18px; font-size: 13.5px; }
 label.imp-r ul b { display: inline; }
 .imp-day { padding: 10px 0; border-top: 1px solid var(--line); }
 .imp-meal { padding: 6px 0 4px 10px; border-left: 2px solid var(--line); margin-top: 6px; }
+.install-banner { background: color-mix(in srgb, var(--primary) 14%, var(--card)); }
+.ig-steps { padding-left: 20px; margin: 8px 0; }
+.ig-steps li { margin: 6px 0; }

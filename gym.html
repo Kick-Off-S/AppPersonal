@@ -9,6 +9,7 @@
 <meta property="og:title" content="Gestión Personal · tu entrenamiento, serie a serie">
 <meta property="og:description" content="Gratis por ahora, sin cuenta, para iPhone y Android. Registra tus series, descansos, marcas y racha.">
 <meta property="og:image" content="https://kick-off-s.github.io/AppPersonal/icons/icon-v2-512.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-v2.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon-v2.png">
 <style>
@@ -88,6 +89,7 @@ h2 { font-size: clamp(26px, 4.6vw, 38px); line-height: 1.1; letter-spacing: -.02
 .ico svg { width: 18px; height: 18px; }
 .tip { margin-top: 14px; padding: 14px 16px; border-radius: 16px; background: var(--warn-soft); color: var(--ink); font-size: 15px; }
 .tip b { color: var(--warn); }
+.inapp { margin: 14px 0 0; }
 
 /* primeros pasos y recomendaciones */
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
@@ -127,16 +129,17 @@ footer { padding-block: 26px calc(env(safe-area-inset-bottom) + 30px); color: va
 <body>
 
 <header class="top">
-  <div class="wrap"><img src="icons/icon-v2-192.png" alt=""><b>Gestión Personal</b><a class="btn primary sm" href="#instalar">Instalar gratis</a></div>
+  <div class="wrap"><img src="icons/icon-v2-192.png" alt=""><b>Gestión Personal</b><a class="btn primary sm js-install" href="./?instalar=1">Instalar gratis</a></div>
 </header>
 
 <main>
+  <div class="wrap"><div class="inapp tip" id="inapp" hidden>⚠️ <b>Estás dentro de otra app</b> (WhatsApp, Instagram…) y desde ahí no se puede instalar. <span id="inapp-how"></span></div></div>
   <div class="wrap hero">
     <div>
       <span class="eyebrow">🏋️ App gratis para el gym</span>
       <h1>Tu entrenamiento, <em>serie a serie</em>.</h1>
       <p class="lead">Registra cada serie, descansa con cuenta regresiva, supera tus marcas y no cortes la racha. Todo desde tu teléfono.</p>
-      <div class="ctas"><a class="btn primary" href="#instalar">Instalar en mi teléfono</a><a class="btn ghost" href="./">Abrir la app</a></div>
+      <div class="ctas"><a class="btn primary js-install" href="./?instalar=1">Instalar en mi teléfono</a><a class="btn ghost" href="#instalar">Ver cómo se instala</a></div>
       <ul class="badges"><li>✅ Gratis por ahora</li><li>👤 Sin cuenta</li><li>🔒 Tus datos en tu teléfono</li><li>📱 iPhone y Android</li></ul>
       <p class="free-note">🧪 La app está en desarrollo y es gratis mientras tanto. Más adelante podría tener un plan pagado opcional (estilo freemium); si eso pasa, <b>siempre se avisará antes</b>.</p>
     </div>
@@ -211,7 +214,7 @@ footer { padding-block: 26px calc(env(safe-area-inset-bottom) + 30px); color: va
 
       <div id="p-ios" role="tabpanel" aria-labelledby="t-ios">
         <ol class="steps">
-          <li class="glass"><div><b>Abre el link en Safari</b><span>Si lo abriste desde WhatsApp o Instagram, toca el ícono de la brújula o "Abrir en Safari". Desde otros navegadores no se puede instalar.</span></div></li>
+          <li class="glass"><div><b>Toca "Instalar en mi teléfono"</b><span>Se abre la app en Safari. Si estás dentro de WhatsApp o Instagram, primero toca el ícono de la brújula o "Abrir en Safari". <b>Hazlo en la app, no en esta página</b>: si agregas esta página, tendrás la bienvenida y no la app.</span></div></li>
           <li class="glass"><div><b>Toca Compartir <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span></b><span>Es el cuadrado con la flecha hacia arriba, abajo en la pantalla (o arriba en iPad).</span></div></li>
           <li class="glass"><div><b>Elige "Agregar a inicio" <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span></b><span>Desliza hacia abajo en el menú si no lo ves. Luego toca <b>Agregar</b>.</span></div></li>
           <li class="glass"><div><b>Ábrela desde el ícono</b><span>Busca "Mi Gestión" en tu pantalla de inicio. Úsala siempre desde ahí: así funcionan las notificaciones y tus datos quedan seguros.</span></div></li>
@@ -220,9 +223,9 @@ footer { padding-block: 26px calc(env(safe-area-inset-bottom) + 30px); color: va
 
       <div id="p-and" role="tabpanel" aria-labelledby="t-and" hidden>
         <ol class="steps">
-          <li class="glass"><div><b>Abre el link en Chrome</b><span>Si lo abriste desde WhatsApp, toca los tres puntos ⋮ y "Abrir en Chrome".</span></div></li>
-          <li class="glass"><div><b>Toca el menú <span class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></b><span>Son los tres puntos arriba a la derecha.</span></div></li>
-          <li class="glass"><div><b>Elige "Instalar app"</b><span>En algunos teléfonos dice "Agregar a la pantalla principal". Confirma con <b>Instalar</b>.</span></div></li>
+          <li class="glass"><div><b>Abre esta página en Chrome</b><span>Si la abriste desde WhatsApp o Instagram, toca los tres puntos ⋮ y "Abrir en Chrome". También sirven Samsung Internet y Edge; el navegador de Xiaomi o Huawei no permite instalar apps.</span></div></li>
+          <li class="glass"><div><b>Toca "Instalar en mi teléfono"</b><span>Aparece la ventana de Chrome para instalar: toca <b>Instalar</b>.</span></div></li>
+          <li class="glass"><div><b>¿No apareció? Usa el menú <span class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></span></b><span>En la app, toca los tres puntos arriba a la derecha y elige <b>Instalar app</b> o <b>Agregar a la pantalla principal</b>.</span></div></li>
           <li class="glass"><div><b>Ábrela desde el ícono</b><span>Queda junto a tus otras apps como "Mi Gestión".</span></div></li>
         </ol>
       </div>
@@ -276,7 +279,7 @@ footer { padding-block: 26px calc(env(safe-area-inset-bottom) + 30px); color: va
           <div class="link"><code id="url">kick-off-s.github.io/AppPersonal/gym.html</code><button class="btn ghost sm" id="copy" type="button">Copiar link</button></div>
         </div>
       </div>
-      <p style="text-align:center;margin-top:26px"><a class="btn primary" href="#instalar">Instalar ahora</a></p>
+      <p style="text-align:center;margin-top:26px"><a class="btn primary js-install" href="./?instalar=1">Instalar ahora</a></p>
     </div>
   </section>
 </main>
@@ -288,8 +291,8 @@ footer { padding-block: 26px calc(env(safe-area-inset-bottom) + 30px); color: va
 <script>
   // Muestra primero los pasos del teléfono que se está usando.
   (function () {
-    var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     var and = /android/i.test(navigator.userAgent);
+    var ios = !and && (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
     function pick(which) {
       ['ios', 'and'].forEach(function (k) {
         document.getElementById('t-' + k).setAttribute('aria-selected', String(k === which));
@@ -299,6 +302,24 @@ footer { padding-block: 26px calc(env(safe-area-inset-bottom) + 30px); color: va
     document.getElementById('t-ios').onclick = function () { pick('ios'); };
     document.getElementById('t-and').onclick = function () { pick('and'); };
     if (and && !ios) pick('and');
+    // navegador dentro de otra app: no permite instalar
+    if (/FBAN|FBAV|Instagram|Line\/|MicroMessenger|; wv\)|WhatsApp/i.test(navigator.userAgent)) {
+      document.getElementById('inapp').hidden = false;
+      document.getElementById('inapp-how').innerHTML = ios ? 'Toca el menú y elige <b>Abrir en Safari</b>.' : 'Toca los tres puntos ⋮ y elige <b>Abrir en Chrome</b>.';
+    }
+    // Android (Chrome, Edge, Samsung Internet): instalar directo desde esta página
+    var deferred = null;
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; });
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+    Array.prototype.forEach.call(document.querySelectorAll('.js-install'), function (a) {
+      a.addEventListener('click', function (e) {
+        if (!deferred) return; // iPhone u otro navegador: abre la app con la guía para instalar
+        e.preventDefault();
+        deferred.prompt();
+        deferred.userChoice.then(function (c) { if (c.outcome === 'accepted') a.textContent = '¡Instalando! Búscala en tu pantalla de inicio'; });
+        deferred = null;
+      });
+    });
     document.getElementById('copy').onclick = function () {
       var url = 'https://kick-off-s.github.io/AppPersonal/gym.html';
       var b = this;

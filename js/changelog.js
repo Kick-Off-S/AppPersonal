@@ -6,6 +6,16 @@ import { openSheet } from './util.js';
 
 export const CHANGELOG = [
   {
+    v: '4.23',
+    date: '2026-11-16',
+    title: 'Instalar más fácil',
+    items: [
+      '<b>📲 Aviso para instalar:</b> si abres la app en el navegador del teléfono, arriba aparece cómo instalarla. En Android, con un botón <b>Instalar</b> directo.',
+      'Desde la página de bienvenida, el botón <b>Instalar en mi teléfono</b> abre la app con la guía (en Android instala al tiro).',
+      'Si la abriste dentro de WhatsApp o Instagram, te avisa que la abras en Safari o Chrome, porque desde ahí no se puede instalar.',
+    ],
+  },
+  {
     v: '4.22',
     date: '2026-11-15',
     title: 'Importar rutinas y dietas',

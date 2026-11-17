@@ -195,7 +195,7 @@ export async function shareFile(name, text, type, title) {
 }
 
 // ---------- plataforma (la app es para iPhone y Android) ----------
-export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const isIOS = () => !/android/i.test(navigator.userAgent) && (/iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 export const isAndroid = () => /android/i.test(navigator.userAgent);
 export const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 // Nombre del desbloqueo biométrico según el teléfono

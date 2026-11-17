@@ -9,6 +9,7 @@ import { privacySheet } from './privacy.js';
 import { decodeLoan } from './loanshare.js';
 import { CHANGELOG, newsHTML, historySheet } from './changelog.js';
 import { termsGate, termsSheet } from './terms.js';
+import { installBannerHTML, promptInstall, installLater, installGuide } from './install.js';
 import { ping, reportError, reportSheet, enabled as telemetryOn } from './telemetry.js';
 import { importLoanSheet } from './views/loans.js';
 import * as today from './views/today.js';
@@ -145,7 +146,11 @@ function rescue(err) {
 function drawNotice(home) {
   if (readOnly)
     return ($notice.innerHTML = `<div class="banner warn"><b>No pudimos leer tus datos guardados</b><br>Para no perder nada, la app no guardará cambios por ahora. Cierra la app por completo y vuelve a abrirla.</div>`);
-  if (!home || !backupDue()) return ($notice.innerHTML = '');
+  if (!home) return ($notice.innerHTML = '');
+  // primero instalar (en el navegador del teléfono); después, el recordatorio de respaldo
+  const inst = installBannerHTML();
+  if (inst) return ($notice.innerHTML = inst);
+  if (!backupDue()) return ($notice.innerHTML = '');
   const age = backupAge();
   $notice.innerHTML = `<div class="banner warn"><b>Respalda tus datos</b><br>${age === null ? 'Aún no tienes ningún respaldo.' : `Tu último respaldo fue hace ${age} días.`} Te protege si pierdes o cambias el teléfono, o si se borra la app.
     <button class="primary sm block" data-n="cloud" style="margin-top:8px">Activar respaldo automático</button>
@@ -155,11 +160,14 @@ $notice.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-n]');
   if (!b) return;
   if (b.dataset.n === 'backup') return backup(() => drawNotice(true));
+  if (b.dataset.n === 'install') return promptInstall().then(() => drawNotice(true));
+  if (b.dataset.n === 'install-later') return installLater(), drawNotice(true);
   if (b.dataset.n === 'cloud') return openInSettings(settings.cloudOnSheet);
   snoozeBackup();
   drawNotice(true);
 });
 
+window.addEventListener('install-ready', () => drawNotice(!location.hash || location.hash.slice(1) === visibleTabs()[0]?.id));
 window.addEventListener('hashchange', () => (location.hash.startsWith('#prestamo=') ? openShared() : show()));
 window.addEventListener('save-failed', () => toast('No se pudo guardar: el teléfono no tiene espacio disponible'));
 // "Olvidé mi PIN": borrar los datos de este teléfono (se puede restaurar un respaldo después)
@@ -197,6 +205,9 @@ await load();
 applyTheme();
 // con bloqueo activo no se dibuja ningún dato hasta desbloquear
 if (lockEnabled()) await lockScreen();
+// llegó desde "Instalar" de la página de bienvenida: primero instalar (en iPhone, la app instalada
+// guarda sus datos aparte de Safari, así que conviene configurarla ya instalada)
+await installGuide();
 await termsGate(); // sin aceptar los términos no se usa la app (también al cambiar de versión)
 drawTabbar();
 const shared = location.hash.startsWith('#prestamo=');
