@@ -23,6 +23,24 @@ export function cardSelect(selected = '', label = 'Pagado con') {
     .join('')}</select></label>`;
 }
 
+// Fecha de compra: en compras en cuotas es la de la primera cuota (todas comparten groupId).
+function boughtOn(list) {
+  const first = {};
+  for (const e of list) if (e.groupId && (!first[e.groupId] || e.date < first[e.groupId])) first[e.groupId] = e.date;
+  return (e) => (e.groupId ? first[e.groupId] : e.date);
+}
+// Cargos de compras hechas después de la fecha d (con todas sus cuotas, también las futuras).
+function newSince(c, d) {
+  const ch = chargesOf(c);
+  const bought = boughtOn(ch);
+  return ch.filter((e) => bought(e) > d);
+}
+// Cuotas que cobran después de d pero de compras anteriores (el banco ya las cuenta en su deuda total).
+function oldCuotasSince(c, d) {
+  const ch = chargesOf(c);
+  const bought = boughtOn(ch);
+  return ch.filter((e) => e.date > d && bought(e) <= d);
+}
 const chargesOf = (c) => state.finance.expenses.filter((e) => e.cardId === c.id);
 const paymentsOf = (c) => c.payments || [];
 const pad = (n) => String(n).padStart(2, '0');
@@ -37,7 +55,8 @@ const dateLong = (d) => (d ? new Intl.DateTimeFormat('es-CL', { day: 'numeric', 
 export function cardDebt(c, today = todayStr()) {
   const ch = chargesOf(c);
   // c.base.amount = deuda al cierre del día c.base.date; después se suman compras y se restan pagos
-  if (c.base) return Math.round(c.base.amount + sum(ch.filter((e) => e.date > c.base.date)) - sum(paymentsOf(c).filter((p) => p.date > c.base.date)));
+  // Las cuotas de compras hechas hasta ese día ya vienen dentro de la cifra del banco: solo suman las compras nuevas.
+  if (c.base) return Math.round(c.base.amount + sum(newSince(c, c.base.date)) - sum(paymentsOf(c).filter((p) => p.date > c.base.date)));
   // sin ajuste: lo facturado que falta pagar + lo comprado después del cierre (incluye cuotas futuras)
   const b = cardBill(c, today);
   if (!b) return sum(ch.filter((e) => monthKey(e.date) >= monthKey(today)));
@@ -79,10 +98,12 @@ export function debtParts(c, today = todayStr()) {
   const rows = [];
   if (c.base) {
     rows.push({ label: `Deuda según tu banco al ${dateLong(c.base.date)}`, amount: c.base.amount, items: [] });
-    const after = ch.filter((e) => e.date > c.base.date).sort(by);
-    rows.push({ label: 'Compras desde entonces (incluye cuotas futuras)', amount: sum(after), items: after });
+    const after = newSince(c, c.base.date).sort(by);
+    if (after.length) rows.push({ label: 'Compras nuevas desde entonces (con todas sus cuotas)', amount: sum(after), items: after });
     const pays = paymentsOf(c).filter((p) => p.date > c.base.date).sort(by);
     if (pays.length) rows.push({ label: 'Pagos desde entonces', amount: -sum(pays), items: pays.map((p) => ({ ...p, desc: 'Pago' })) });
+    const old = oldCuotasSince(c, c.base.date).sort(by);
+    if (old.length) rows.push({ label: 'Cuotas de compras anteriores (ya vienen en la cifra del banco, no se suman)', amount: sum(old), items: old, info: true });
   } else {
     const b = cardBill(c, today);
     const inBill = ch.filter((e) => e.date > dayBefore(b, c) && e.date <= b.close).sort(by);
@@ -109,8 +130,8 @@ function debtSheet(c) {
     <p class="small muted" style="margin-top:0">${c.base ? 'Parte de la cifra que copiaste de tu banco y se mueve con lo que anotas.' : 'Es una estimación con lo que anotaste en esta tarjeta.'} Si no cuadra con tu banco, revisa estos movimientos (se editan en Gastos, en el mes de cada uno) o usa <b>Ajustar con mi banco</b>.</p>
     ${rows
       .map(
-        (r) => `<div class="row between" style="margin-top:12px"><b>${esc(r.label)}</b><b class="${r.amount < 0 ? 'pos' : ''}">${r.amount < 0 ? '−' : '+'}${money(Math.abs(r.amount))}</b></div>
-      ${r.items.map(item).join('')}`
+        (r) => `<div class="row between" style="margin-top:12px${r.info ? ';opacity:.65' : ''}"><b>${esc(r.label)}</b><b class="${r.amount < 0 ? 'pos' : ''}">${r.info ? 'incluido' : `${r.amount < 0 ? '−' : '+'}${money(Math.abs(r.amount))}`}</b></div>
+      <div style="${r.info ? 'opacity:.65' : ''}">${r.items.map(item).join('')}</div>`
       )
       .join('')}
     <div class="row between" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px"><b>Deuda total</b><b>${money(total)}</b></div>

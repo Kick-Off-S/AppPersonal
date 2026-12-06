@@ -6,6 +6,15 @@ import { openSheet } from './util.js';
 
 export const CHANGELOG = [
   {
+    v: '4.26',
+    date: '2026-12-06',
+    title: 'Deuda de tarjeta corregida',
+    items: [
+      '<b>💳 Deuda total corregida:</b> si ajustaste la tarjeta con tu banco, las cuotas de compras anteriores ya no se suman otra vez (la cifra del banco ya las incluye). Solo se suman las compras nuevas, con todas sus cuotas.',
+      'En <b>ver detalle</b> esas cuotas aparecen aparte, como "ya incluidas", para que veas que no se cuentan.',
+    ],
+  },
+  {
     v: '4.25',
     date: '2026-12-06',
     title: 'Disponible hoy y detalle de la deuda',

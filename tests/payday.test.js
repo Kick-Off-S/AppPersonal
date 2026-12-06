@@ -50,7 +50,7 @@ test('tarjeta de crédito: lo facturado, la deuda total y los pagos son cifras d
   assert.equal(b.next, 50000);
   assert.equal(cardDebt(c, '2026-12-01'), 180000); // sin ajuste: facturado + compras después del cierre
   const parts = debtParts(c, '2026-12-01');
-  assert.equal(parts.rows.reduce((a, r) => a + r.amount, 0), parts.total); // el desglose suma la deuda
+  assert.equal(parts.rows.reduce((a, r) => a + (r.info ? 0 : r.amount), 0), parts.total); // el desglose suma la deuda
   assert.equal(parts.rows.at(-1).amount, 30000); // la cuota de diciembre va aparte, como cargo futuro
   // el banco dice que debe 400.000 (había deuda antigua) y facturó 120.000
   c.base = { date: '2026-12-01', amount: 400000 };
@@ -61,7 +61,19 @@ test('tarjeta de crédito: lo facturado, la deuda total y los pagos son cifras d
   assert.equal(b.left, 0);
   assert.equal(cardDebt(c, '2026-12-03'), 310000);
   const p2 = debtParts(c, '2026-12-03');
-  assert.equal(p2.rows.reduce((a, r) => a + r.amount, 0), 310000);
+  assert.equal(p2.rows.reduce((a, r) => a + (r.info ? 0 : r.amount), 0), 310000);
+  // la cifra del banco ya trae las cuotas futuras de compras anteriores: no se suman otra vez
+  state.finance.expenses.push(
+    { id: 'q1', amount: 40000, cat: 'Tiendas', date: '2026-11-20', cardId: 'T', groupId: 'g', cuota: [1, 3] },
+    { id: 'q2', amount: 40000, cat: 'Tiendas', date: '2026-12-20', cardId: 'T', groupId: 'g', cuota: [2, 3] },
+    { id: 'q3', amount: 40000, cat: 'Tiendas', date: '2027-01-20', cardId: 'T', groupId: 'g', cuota: [3, 3] },
+    { id: 'n1', amount: 25000, cat: 'Tiendas', date: '2026-12-04', cardId: 'T', groupId: 'h', cuota: [1, 2] }, // compra nueva
+    { id: 'n2', amount: 25000, cat: 'Tiendas', date: '2027-01-04', cardId: 'T', groupId: 'h', cuota: [2, 2] }
+  );
+  assert.equal(cardDebt(c, '2026-12-05'), 310000 + 50000);
+  const p3 = debtParts(c, '2026-12-05');
+  assert.equal(p3.rows.reduce((a, r) => a + (r.info ? 0 : r.amount), 0), 360000);
+  assert.equal(p3.rows.find((r) => r.info).amount, 80000);
   // el store guarda y limpia los campos nuevos
   const n = withDefaults({ finance: { cards: [{ ...c, closeDay: 40, payments: [{ id: 'x', date: 'mal', amount: 1 }, { id: 'y', date: '2026-12-03', amount: -5 }] }] } }).finance.cards[0];
   assert.equal(n.closeDay, 31);
