@@ -8,8 +8,10 @@ export const CHANGELOG = [
   {
     v: '4.28',
     date: '2026-12-06',
-    title: 'Ver cómo se hace cada ejercicio',
+    title: 'Compartir rutinas y ver cómo se hace cada ejercicio',
     items: [
+      '<b>📤 Compartir rutinas:</b> arma rutinas para un alumno o amigo y mándaselas por WhatsApp (Ejercicio → Compartir rutinas). Al abrir el enlace se agregan a su app y registra sus series. Si la cambias y la vuelves a mandar, se actualiza sin perder su historial.',
+      '<b>📥 Recibir rutinas:</b> abre el enlace, o pégalo en <b>Ejercicio → Importar rutinas</b>. Puedes usar los días que eligió quien la armó o elegir los tuyos.',
       '<b>▶️ Ver cómo se hace:</b> al registrar un ejercicio, o en su historial desde la biblioteca, toca este botón para ver videos de la técnica en YouTube. Necesita internet.',
     ],
   },

@@ -22,6 +22,7 @@ export function privacySheet(onClose) {
       <p><b>Notificaciones:</b> la dirección de avisos que entrega Apple o Google, tu zona horaria y las <i>horas</i> de aviso (por ejemplo, 08:00 los lunes). No se envían nombres de medicamentos, montos ni otros datos: el mensaje se arma en tu teléfono.</p>
       <p><b>Respaldo en la nube:</b> una copia de tus datos <b>cifrada en tu teléfono</b> con tu contraseña (AES-256). Nadie puede leerla sin tu contraseña, ni siquiera quien administra la app.</p>
       <p><b>Préstamos compartidos:</b> si compartes un préstamo, el enlace lleva el monto, las cuotas, las fechas, la nota y tu nombre. Va directo de tu teléfono a la otra persona (por WhatsApp u otra app que elijas): no pasa por el servidor de la app.</p>
+      <p><b>Rutinas compartidas:</b> si compartes rutinas, el enlace lleva sus ejercicios, series, repeticiones, pesos, descansos, notas, días y tu nombre (no tus series registradas). También va directo a la otra persona, sin pasar por el servidor.</p>
       <p><b>Código de barras:</b> al escanear, solo el número del código se consulta en Open Food Facts.</p>
 
       <h4>Estadísticas anónimas y errores (puedes apagarlas)</h4>

@@ -31,6 +31,7 @@ const SHELL = [
   'js/merchants.js',
   'js/cards.js',
   'js/loanshare.js',
+  'js/routineshare.js',
   'js/changelog.js',
   'js/reports.js',
   'js/terms.js',

@@ -5,12 +5,12 @@
 import { addMonths } from './util.js';
 
 const PREFIX = 'prestamo=';
-const enc = (s) =>
+export const enc = (s) =>
   btoa(String.fromCharCode(...new TextEncoder().encode(s)))
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '');
-const dec = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0)));
+export const dec = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0)));
 
 // settled: meses ('YYYY-MM') de las cuotas ya pagadas o cobradas · from: nombre de quien comparte
 export function encodeLoan(l, settled, from) {

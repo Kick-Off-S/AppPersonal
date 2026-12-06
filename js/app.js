@@ -1,12 +1,13 @@
 import { load, state, save, APP_VERSION, replaceState, defaults, readOnly } from './store.js';
 import { lockEnabled, lockScreen } from './security.js';
 import { hasData, backup, backupAge, backupDue, snoozeBackup } from './backup.js';
-import { MODULES, isOn, PROFILES, applyProfile, discoverHTML, handleDiscover } from './modules.js';
+import { MODULES, isOn, setModule, PROFILES, applyProfile, discoverHTML, handleDiscover } from './modules.js';
 import { esc, openSheet, toast, afterBack } from './util.js';
 import { applyTheme } from './theme.js';
 import { cloudStartup } from './cloud.js';
 import { privacySheet } from './privacy.js';
 import { decodeLoan } from './loanshare.js';
+import { decodeRoutines } from './routineshare.js';
 import { CHANGELOG, newsHTML, historySheet } from './changelog.js';
 import { termsGate, termsSheet } from './terms.js';
 import { installBannerHTML, promptInstall, installLater, installGuide } from './install.js';
@@ -168,7 +169,8 @@ $notice.addEventListener('click', async (e) => {
 });
 
 window.addEventListener('install-ready', () => drawNotice(!location.hash || location.hash.slice(1) === visibleTabs()[0]?.id));
-window.addEventListener('hashchange', () => (location.hash.startsWith('#prestamo=') ? openShared() : show()));
+const isShared = () => /^#(prestamo|rutina)=/.test(location.hash);
+window.addEventListener('hashchange', () => (isShared() ? openShared() : show()));
 window.addEventListener('save-failed', () => toast('No se pudo guardar: el teléfono no tiene espacio disponible'));
 // "Olvidé mi PIN": borrar los datos de este teléfono (se puede restaurar un respaldo después)
 window.addEventListener('reset-all', async () => {
@@ -210,7 +212,7 @@ if (lockEnabled()) await lockScreen();
 await installGuide();
 await termsGate(); // sin aceptar los términos no se usa la app (también al cambiar de versión)
 drawTabbar();
-const shared = location.hash.startsWith('#prestamo=');
+const shared = isShared();
 if (shared) openShared();
 else show();
 if (!shared && !welcome()) whatsNew();
@@ -302,6 +304,7 @@ function welcomeSheet(chosen) {
 // instalada (que guarda sus datos aparte): ahí se ofrece copiar el código para pegarlo en la app.
 function openShared() {
   const link = location.origin + location.pathname + location.hash;
+  if (location.hash.startsWith('#rutina=')) return openSharedRoutines(link);
   const p = decodeLoan(link);
   history.replaceState(null, '', '#finance');
   show();
@@ -316,6 +319,28 @@ function openShared() {
     (sheet) => {
       sheet.querySelector('#copy').onclick = () => navigator.clipboard?.writeText(link).then(() => toast('Copiado: ahora abre la app'), () => toast('No se pudo copiar'));
       sheet.querySelector('#here').onclick = () => importLoanSheet(p, show);
+    }
+  );
+}
+
+// Rutinas compartidas (…#rutina=…): misma idea que el préstamo; en Safari de iPhone se copia el enlace
+// para pegarlo en la app instalada (Ejercicio → Importar rutinas).
+function openSharedRoutines(link) {
+  const p = decodeRoutines(link);
+  if (p && !isOn('exercise')) setModule('exercise', true);
+  history.replaceState(null, '', '#exercise');
+  show();
+  if (!p) return toast('El enlace de la rutina no es válido o está incompleto');
+  const inBrowser = !(window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
+  if (!(inBrowser && isIOSDevice())) return exercise.importRoutines(link);
+  openSheet(
+    `<h3>Rutinas de ${esc(p.from || 'alguien')}</h3>
+    <p class="small" style="margin-top:0">Para guardarlas en tu app instalada:</p>
+    <ol class="small" style="padding-left:20px;margin:6px 0"><li>Toca <b>Copiar</b>.</li><li>Abre la app desde el ícono de tu pantalla de inicio.</li><li>Ve a <b>Ejercicio → Importar rutinas</b> y pega el enlace.</li></ol>
+    <div class="actions"><button id="here" class="ghost">Agregarlas aquí</button><button class="primary" id="copy">Copiar</button></div>`,
+    (sheet) => {
+      sheet.querySelector('#copy').onclick = () => navigator.clipboard?.writeText(link).then(() => toast('Copiado: ahora abre la app'), () => toast('No se pudo copiar'));
+      sheet.querySelector('#here').onclick = () => exercise.importRoutines(link);
     }
   );
 }

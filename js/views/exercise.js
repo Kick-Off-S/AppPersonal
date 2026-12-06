@@ -8,6 +8,7 @@ import { LIBRARY, EQUIP, MUSCLES, muscleOf, restFor, historyOf, bestBefore, last
 import { key } from '../merchants.js';
 import { discoverHTML, handleDiscover } from '../modules.js';
 import { importSheet, parseRoutines } from '../importer.js';
+import { encodeRoutines, decodeRoutines, routineLink } from '../routineshare.js';
 
 // MET aproximados (gasto energético) para estimar calorías: kcal = MET × kg × horas.
 const INTENSITY = { suave: { label: 'Suave', met: 3.5 }, moderada: { label: 'Moderada', met: 5 }, alta: { label: 'Alta', met: 7 } };
@@ -216,12 +217,13 @@ function render() {
           ? ex()
               .routines.map(
                 (r) => `<div class="item" data-act="editr" data-id="${r.id}"><div class="grow"><div class="t">${esc(r.name)}</div>
-                <div class="s">${daysTxt(r.days)} · ${r.items.length} ejercicio${r.items.length === 1 ? '' : 's'} · ~${num(r.mins || 45)} min</div></div><span class="muted">✎</span></div>`
+                <div class="s">${daysTxt(r.days)} · ${r.items.length} ejercicio${r.items.length === 1 ? '' : 's'} · ~${num(r.mins || 45)} min${r.from ? ` · de ${esc(r.from)}` : ''}</div></div><span class="muted">✎</span></div>`
               )
               .join('')
           : '<div class="small muted" style="margin-top:8px">Cada rutina tiene sus ejercicios (series, repeticiones, peso o minutos) y los días en que la haces.</div>'
       }
-      <button class="ghost block sm" data-act="import" style="margin-top:6px">📥 Importar rutinas (Excel, Word o texto)</button>
+      ${ex().routines.length ? '<button class="ghost block sm" data-act="share-r" style="margin-top:6px">📤 Compartir rutinas (a un alumno o amigo)</button>' : ''}
+      <button class="ghost block sm" data-act="import" style="margin-top:6px">📥 Importar rutinas (Excel, Word, texto o enlace)</button>
       <button class="ghost block sm" data-act="library">📚 Biblioteca de ejercicios por músculo</button>
     </div>
     ${discoverHTML()}`;
@@ -298,6 +300,7 @@ function onClick(e) {
   else if (act === 'discard') return discardSheet();
   else if (act === 'library') return librarySheet();
   else if (act === 'import') return importRoutines();
+  else if (act === 'share-r') return shareRoutinesSheet();
   else if (act === 'addex') {
     const r = ex().routines.find((x) => x.id === rid);
     return librarySheet({
@@ -709,13 +712,17 @@ const exTxt = (it) =>
   [it.sets ? (it.reps ? `${it.sets}×${it.reps}` : `${it.sets} series`) : it.reps ? `${it.reps} reps` : '', it.kg ? `${kgTxt(it.kg)} kg` : '', it.mins ? `${it.mins} min` : '', it.rest ? `descanso ${it.rest >= 60 && it.rest % 60 === 0 ? it.rest / 60 + ' min' : it.rest + ' s'}` : '', it.note]
     .filter(Boolean)
     .join(' · ');
-function importRoutines() {
+// text: enlace de rutina compartida (abre directo la vista previa)
+export function importRoutines(text = '') {
   importSheet({
     title: 'Importar rutinas',
-    intro: 'Usa la rutina que ya tienes: un Excel, un Word, una nota o lo que te mandó tu entrenador por WhatsApp. Antes de guardar ves cómo quedó.',
+    intro: 'Usa la rutina que ya tienes: un Excel, un Word, una nota, lo que te mandó tu entrenador por WhatsApp o el enlace de una rutina compartida desde esta app. Antes de guardar ves cómo quedó.',
     example: IMPORT_EXAMPLE,
     accept: '.xlsx,.docx,.csv,.txt,.tsv,.md,text/plain',
+    text,
     build(text) {
+      const shared = decodeRoutines(text);
+      if (shared) return sharedPreview(shared);
       const { routines, skipped } = parseRoutines(text);
       const DS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
       return {
@@ -762,6 +769,96 @@ function importRoutines() {
       };
     },
   });
+}
+
+// ---------- compartir rutinas por enlace ----------
+// Quien arma la rutina (entrenador, amigo) elige cuáles mandar; quien la recibe la abre o pega el enlace
+// en "Importar rutinas". Si llega de nuevo la misma rutina (mismo sid y autor), se actualiza.
+function shareRoutinesSheet() {
+  const DS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  openSheet(
+    `<h3>Compartir rutinas</h3>
+    <p class="small muted" style="margin-top:0">Le llega un enlace por WhatsApp (o donde elijas). Al abrirlo, las rutinas se agregan a su app con los ejercicios, series, repeticiones, peso, descanso y notas, y puede registrar sus series.</p>
+    ${ex()
+      .routines.map(
+        (r) => `<label class="mod"><input type="checkbox" class="switch" data-r="${r.id}" checked><span class="grow"><b>${esc(r.name)}</b><small>${r.days.length ? r.days.map((d) => DS[d]).join(' · ') : 'Sin día fijo'} · ${r.items.length} ${r.items.length === 1 ? 'ejercicio' : 'ejercicios'}</small></span></label>`
+      )
+      .join('')}
+    <label class="field">Tu nombre (como te verá)<input id="from" maxlength="40" value="${esc(state.settings.name || '')}" placeholder="Ej: Coach Ana" autocomplete="off"></label>
+    <label class="field">Para quién (opcional)<input id="to" maxlength="40" placeholder="Ej: Pedro" autocomplete="off"></label>
+    <div class="banner small" style="margin-top:10px">🔒 El enlace lleva solo las rutinas y tu nombre (no tus series, pesos registrados ni otros datos). No pasa por ningún servidor, pero quien lo tenga puede verlo.</div>
+    <div class="actions"><button id="copy">Copiar enlace</button><button class="primary" id="send">Compartir</button></div>`,
+    (sheet, close) => {
+      const build = () => {
+        const from = sheet.querySelector('#from').value.trim();
+        if (!from) return toast('Escribe tu nombre'), null;
+        const ids = [...sheet.querySelectorAll('[data-r]')].filter((c) => c.checked).map((c) => c.dataset.r);
+        const list = ex().routines.filter((r) => ids.includes(r.id));
+        if (!list.length) return toast('Marca al menos una rutina'), null;
+        if (!state.settings.name) state.settings.name = from;
+        for (const r of list) r.sid ||= uid().replace(/[^a-z0-9]/gi, '');
+        save();
+        const to = sheet.querySelector('#to').value.trim();
+        const link = routineLink(location.origin + location.pathname, encodeRoutines(list, from));
+        const msg = `${to ? `Hola ${to}, ` : ''}te comparto ${list.length === 1 ? `la rutina "${list[0].name}"` : `${list.length} rutinas`} para que la${list.length === 1 ? '' : 's'} registres en la app Gestión Personal. Ábrelo aquí:`;
+        return { link, msg };
+      };
+      // se arma y comparte dentro del mismo toque (iPhone exige el gesto para Compartir)
+      sheet.querySelector('#send').onclick = () => {
+        const b = build();
+        if (!b) return;
+        if (navigator.share) navigator.share({ text: `${b.msg} ${b.link}` }).then(() => (close(), toast('Rutinas compartidas 💪')), () => {});
+        else navigator.clipboard?.writeText(`${b.msg} ${b.link}`).then(() => (toast('Mensaje copiado: pégalo en WhatsApp'), close()));
+      };
+      sheet.querySelector('#copy').onclick = () => {
+        const b = build();
+        if (b) navigator.clipboard?.writeText(`${b.msg} ${b.link}`).then(() => toast('Enlace copiado'), () => toast('No se pudo copiar'));
+      };
+    }
+  );
+}
+
+// Vista previa de rutinas recibidas por enlace (dentro de "Importar rutinas").
+function sharedPreview({ from, routines }) {
+  const DS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  const mine = (r) => r.sid && ex().routines.find((x) => x.sid === r.sid && (x.from || '') === from);
+  const own = (r) => r.sid && ex().routines.find((x) => x.sid === r.sid && !x.from);
+  return {
+    count: routines.length,
+    button: `Guardar ${routines.length === 1 ? 'la rutina' : `${routines.length} rutinas`}`,
+    html: `<h3>Rutinas de ${esc(from || 'alguien')}</h3>
+      <p class="small muted" style="margin-top:0">Desmarca las que no quieras. Después puedes editarlas como cualquier rutina.</p>
+      ${routines
+        .map(
+          (r, i) => `<label class="imp-r"><input type="checkbox" class="switch" data-r="${i}" ${own(r) ? '' : 'checked'}>
+          <span class="grow"><b>${esc(r.name)}</b>${mine(r) ? ' <span class="pill-ok">se actualiza</span>' : ''}${own(r) ? ' <span class="pill-ok">ya es tuya</span>' : ''}<small>${r.days.length ? r.days.map((d) => DS[d]).join(' · ') : 'Sin día fijo'} · ${r.items.length} ${r.items.length === 1 ? 'ejercicio' : 'ejercicios'}</small>
+          <ul>${r.items.map((it) => `<li><b>${esc(it.name)}</b>${exTxt(it) ? ` <span class="muted">— ${esc(exTxt(it))}</span>` : ''}</li>`).join('')}</ul></span></label>`
+        )
+        .join('')}
+      <label class="mod"><input type="checkbox" class="switch" id="keepdays" checked><span class="grow"><b>Usar los días que eligió ${esc(from || 'quien la compartió')}</b><small>Si lo apagas, las rutinas quedan sin día fijo y eliges cuándo hacerlas.</small></span></label>`,
+    apply(box) {
+      const pick = [...box.querySelectorAll('[data-r]')].filter((c) => c.checked).map((c) => routines[+c.dataset.r]);
+      if (!pick.length) return toast('Marca al menos una rutina'), false;
+      const keepDays = box.querySelector('#keepdays').checked;
+      let added = 0;
+      let updated = 0;
+      for (const r of pick) {
+        const old = mine(r);
+        const items = r.items.map((it) => ({
+          // si el ejercicio ya estaba, mantiene su id (así no se pierde el historial de series)
+          id: old?.items.find((x) => key(x.name) === key(it.name))?.id || uid(),
+          ...it,
+          name: (LIBRARY.find((e) => key(e.name) === key(it.name))?.name || it.name).slice(0, 40),
+        }));
+        const data = { name: r.name, mins: r.mins, intensity: r.intensity, items, sid: r.sid, from };
+        if (old) Object.assign(old, data, keepDays ? { days: r.days } : {}), updated++;
+        else ex().routines.push({ id: uid(), days: keepDays ? r.days : [], ...data }), added++;
+      }
+      save();
+      toast([added ? `${added} ${added === 1 ? 'rutina agregada' : 'rutinas agregadas'}` : '', updated ? `${updated} ${updated === 1 ? 'actualizada' : 'actualizadas'}` : ''].filter(Boolean).join(' · ') + ' 💪');
+      render();
+    },
+  };
 }
 
 // Rutinas listas para usar (se agregan a las tuyas y se pueden editar).

@@ -492,10 +492,10 @@ export function parseDiet(text) {
 
 // ---------- pantalla de importar (rutinas y dietas) ----------
 // Paso 1: elegir archivo o pegar texto. Paso 2: vista previa (lo que se entendió) y confirmar.
-// opts: { title, intro, example, accept, onFile(file, close) → true si lo manejó (p. ej. .json),
+// opts: { title, intro, example, accept, text? (abre directo la vista previa), onFile(file, close) → true si lo manejó (p. ej. .json),
 //         build(text) → { count, html, apply(sheet) } | null }
 export function importSheet(opts) {
-  let text = '';
+  let text = opts.text || '';
   openSheet(`<div id="imp"></div>`, (sheet, close) => {
     const box = sheet.querySelector('#imp');
     const step1 = () => {
@@ -536,7 +536,11 @@ export function importSheet(opts) {
     };
     const step2 = () => {
       const r = opts.build(text);
-      if (!r || !r.count) return toast('No encontramos nada para importar. Revisa el ejemplo de formato.');
+      if (!r || !r.count) {
+        toast('No encontramos nada para importar. Revisa el ejemplo de formato.');
+        if (!box.innerHTML) step1();
+        return;
+      }
       box.innerHTML = `${r.html}
         <div class="actions"><button type="button" class="ghost" id="back">← Editar</button><button type="button" class="primary" id="ok">${r.button || 'Importar'}</button></div>`;
       box.querySelector('#back').onclick = step1;
@@ -545,6 +549,7 @@ export function importSheet(opts) {
         close();
       };
     };
-    step1();
+    if (opts.text) step2();
+    else step1();
   });
 }
