@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { state, withDefaults } from '../js/store.js';
 import { paydayOf, isBusinessDay, holidays } from '../js/payday.js';
 import { carryIn } from '../js/views/finance.js';
-import { cardDebt, cardBill } from '../js/cards.js';
+import { cardDebt, cardBill, debtParts } from '../js/cards.js';
 
 test('día de sueldo: último día hábil, primer día hábil y día fijo que cae en fin de semana', () => {
   assert.equal(paydayOf('2026-12', { kind: 'lastBiz' }), '2026-12-30'); // el 31 no abren los bancos
@@ -49,6 +49,9 @@ test('tarjeta de crédito: lo facturado, la deuda total y los pagos son cifras d
   assert.equal(b.amount, 100000);
   assert.equal(b.next, 50000);
   assert.equal(cardDebt(c, '2026-12-01'), 180000); // sin ajuste: facturado + compras después del cierre
+  const parts = debtParts(c, '2026-12-01');
+  assert.equal(parts.rows.reduce((a, r) => a + r.amount, 0), parts.total); // el desglose suma la deuda
+  assert.equal(parts.rows.at(-1).amount, 30000); // la cuota de diciembre va aparte, como cargo futuro
   // el banco dice que debe 400.000 (había deuda antigua) y facturó 120.000
   c.base = { date: '2026-12-01', amount: 400000 };
   c.bill = { close: '2026-11-25', amount: 120000 };
@@ -57,6 +60,8 @@ test('tarjeta de crédito: lo facturado, la deuda total y los pagos son cifras d
   b = cardBill(c, '2026-12-03');
   assert.equal(b.left, 0);
   assert.equal(cardDebt(c, '2026-12-03'), 310000);
+  const p2 = debtParts(c, '2026-12-03');
+  assert.equal(p2.rows.reduce((a, r) => a + r.amount, 0), 310000);
   // el store guarda y limpia los campos nuevos
   const n = withDefaults({ finance: { cards: [{ ...c, closeDay: 40, payments: [{ id: 'x', date: 'mal', amount: 1 }, { id: 'y', date: '2026-12-03', amount: -5 }] }] } }).finance.cards[0];
   assert.equal(n.closeDay, 31);

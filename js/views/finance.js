@@ -143,10 +143,10 @@ function render() {
       <button class="icon" data-act="next" aria-label="Mes siguiente">›</button></div>
 
     <div class="card">
-      <div class="small muted">Disponible este mes</div>
-      <div class="big ${avail < 0 ? 'neg' : ''}">${money(avail)}</div>
+      <div class="small muted">${notYet ? 'Disponible hoy' : 'Disponible este mes'}</div>
+      <div class="big ${(notYet ? avail - salary : avail) < 0 ? 'neg' : ''}">${money(notYet ? avail - salary : avail)}</div>
       ${pending ? `<div class="small muted">Ya descuenta ${money(pending)} por pagar este mes</div>` : ''}
-      ${notYet ? `<div class="small" style="margin-top:4px">💡 Hoy tienes ~<b>${money(avail - salary)}</b>: tu sueldo de ${money(salary)} llega el <b>${dateLong(payday)}</b>.</div>` : ''}
+      ${notYet ? `<div class="small" style="margin-top:4px">📅 El <b>${dateLong(payday)}</b> llega tu sueldo de ${money(salary)} y quedarás con <b>${money(avail)}</b>.</div>` : ''}
       <div class="bar ${spent + moved + pending + lent > income ? 'over' : ''}" style="margin:12px 0 4px"><i style="width:${income ? Math.min(100, ((spent + moved + pending + lent) / income) * 100) : 0}%"></i></div>
       ${missingSalary ? `<div class="banner warn small" style="margin:10px 0 0">Tu sueldo es variable: ingresa el de ${monthLabel(ym)}. <a href="#" data-act="income">Ingresar sueldo</a></div>` : ''}
       <div class="item" style="border:0;padding-bottom:0"><div class="grow t">Ingresos</div><div class="amount pos">${money(income)}</div></div>

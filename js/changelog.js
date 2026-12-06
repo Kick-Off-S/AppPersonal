@@ -6,6 +6,15 @@ import { openSheet } from './util.js';
 
 export const CHANGELOG = [
   {
+    v: '4.25',
+    date: '2026-12-06',
+    title: 'Disponible hoy y detalle de la deuda',
+    items: [
+      '<b>💵 Disponible hoy:</b> si tu sueldo todavía no llega, el número grande muestra lo que tienes hoy. Abajo te dice cuánto tendrás cuando llegue.',
+      '<b>🔎 ¿De dónde sale la deuda?</b> En la tarjeta, toca <b>Deuda total → ver detalle</b> para ver cada compra, cuota futura y pago que la forma. Así puedes corregir lo que no cuadre con tu banco.',
+    ],
+  },
+  {
     v: '4.24',
     date: '2026-12-06',
     title: 'Saldo entre meses, día de sueldo y pagos de tarjeta',

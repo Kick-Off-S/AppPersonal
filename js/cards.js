@@ -72,6 +72,53 @@ export function cardBill(c, today = todayStr()) {
   return { close, due, billed, amount, manual: manual != null, paid, left: Math.max(0, amount - paid), next: sum(ch.filter((e) => e.date > close && e.date <= today)) };
 }
 
+// Desglose de la deuda total, para revisar de dónde sale cada peso.
+export function debtParts(c, today = todayStr()) {
+  const ch = chargesOf(c);
+  const by = (a, b) => a.date.localeCompare(b.date);
+  const rows = [];
+  if (c.base) {
+    rows.push({ label: `Deuda según tu banco al ${dateLong(c.base.date)}`, amount: c.base.amount, items: [] });
+    const after = ch.filter((e) => e.date > c.base.date).sort(by);
+    rows.push({ label: 'Compras desde entonces (incluye cuotas futuras)', amount: sum(after), items: after });
+    const pays = paymentsOf(c).filter((p) => p.date > c.base.date).sort(by);
+    if (pays.length) rows.push({ label: 'Pagos desde entonces', amount: -sum(pays), items: pays.map((p) => ({ ...p, desc: 'Pago' })) });
+  } else {
+    const b = cardBill(c, today);
+    const inBill = ch.filter((e) => e.date > dayBefore(b, c) && e.date <= b.close).sort(by);
+    rows.push({ label: `Estado de cuenta al ${dateLong(b.close)}${b.manual ? ' (según tu banco)' : ''}`, amount: b.amount, items: b.manual ? [] : inBill });
+    const pays = paymentsOf(c).filter((p) => p.date > b.close).sort(by);
+    if (pays.length) rows.push({ label: 'Pagado desde el cierre', amount: -sum(pays), items: pays.map((p) => ({ ...p, desc: 'Pago' })) });
+    const now = ch.filter((e) => e.date > b.close && e.date <= today).sort(by);
+    if (now.length) rows.push({ label: 'Compras después del cierre', amount: sum(now), items: now });
+    const future = ch.filter((e) => e.date > today).sort(by);
+    if (future.length) rows.push({ label: 'Cuotas y cargos de los próximos meses', amount: sum(future), items: future });
+  }
+  return { rows, total: cardDebt(c, today) };
+}
+// inicio del período del estado de cuenta (día anterior al primer cargo que entra)
+function dayBefore(b, c) {
+  return c.closeDay ? dayOfMonth(addMonths(monthKey(b.close), -1), c.closeDay) : dayOfMonth(addMonths(monthKey(b.close), -1), 31);
+}
+
+function debtSheet(c) {
+  const { rows, total } = debtParts(c);
+  const item = (e) => `<div class="item"><div class="grow"><div class="t">${esc(e.desc || e.cat)}</div><div class="s">${shortDate(e.date)}${e.cuota ? ` · cuota ${e.cuota[0]} de ${e.cuota[1]}` : ''}${e.fixedId ? ' · gasto fijo' : ''}${e.loanId ? ' · préstamo' : ''}</div></div><div class="amount">${money(e.amount)}</div></div>`;
+  openSheet(
+    `<h3>¿De dónde sale la deuda?</h3>
+    <p class="small muted" style="margin-top:0">${c.base ? 'Parte de la cifra que copiaste de tu banco y se mueve con lo que anotas.' : 'Es una estimación con lo que anotaste en esta tarjeta.'} Si no cuadra con tu banco, revisa estos movimientos (se editan en Gastos, en el mes de cada uno) o usa <b>Ajustar con mi banco</b>.</p>
+    ${rows
+      .map(
+        (r) => `<div class="row between" style="margin-top:12px"><b>${esc(r.label)}</b><b class="${r.amount < 0 ? 'pos' : ''}">${r.amount < 0 ? '−' : '+'}${money(Math.abs(r.amount))}</b></div>
+      ${r.items.map(item).join('')}`
+      )
+      .join('')}
+    <div class="row between" style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px"><b>Deuda total</b><b>${money(total)}</b></div>
+    <div class="small muted" style="margin-top:8px">Los bancos suelen incluir las cuotas futuras en la "deuda total", pero no en el "monto facturado". Si tu banco muestra menos, revisa compras repetidas, cuotas que ya pagaste por adelantado o gastos que no eran con esta tarjeta.</div>
+    <div class="actions"><button class="primary" data-close>Listo</button></div>`
+  );
+}
+
 export function cardMonth(c, ym) {
   const month = chargesOf(c).filter((e) => monthKey(e.date) === ym);
   const used = cardDebt(c);
@@ -118,7 +165,7 @@ export function cardDetail(c, ym, onDone) {
       <div class="row between"><span class="muted">Por pagar${dueTxt(b)}</span><b class="${b.left ? 'warn' : 'pos'}">${b.left ? money(b.left) : 'Pagado ✓'}</b></div>
       <div class="small muted">Estado de cuenta al ${dateLong(b.close)}: ${money(b.amount)} ${b.manual ? '(según tu banco)' : '(estimado con tus compras)'}${b.paid ? ` · pagaste ${money(b.paid)}` : ''}</div>
       ${b.next ? `<div class="row between"><span class="muted">Para el próximo estado de cuenta</span><span>${money(b.next)}</span></div>` : ''}
-      <div class="row between"><span class="muted">Deuda total (cupo usado)${c.base ? '' : ' · estimada'}</span><span>${money(m.used)}</span></div>
+      <div class="row between" id="why" style="cursor:pointer"><span class="muted">Deuda total (cupo usado)${c.base ? '' : ' · estimada'} <u>ver detalle</u></span><span>${money(m.used)}</span></div>
       ${m.avail != null ? `<div class="row between"><span class="muted">Disponible de ${money(c.limit)}</span><b class="${m.avail < 0 ? 'neg' : ''}">${money(m.avail)}</b></div>` : ''}
     </div>
     <div class="actions" style="margin-top:8px"><button class="primary" id="pay">💳 Pagar tarjeta</button><button id="adjust">Ajustar con mi banco</button></div>
@@ -147,6 +194,7 @@ export function cardDetail(c, ym, onDone) {
         cardSheet(c, onDone);
       };
       sheet.querySelector('#pay')?.addEventListener('click', () => paySheet(c, () => (onDone(), cardDetail(c, ym, onDone))));
+      sheet.querySelector('#why')?.addEventListener('click', () => debtSheet(c));
       sheet.querySelector('#adjust')?.addEventListener('click', () => adjustSheet(c, () => (onDone(), cardDetail(c, ym, onDone))));
       sheet.addEventListener('click', (e) => {
         const id = e.target.closest('[data-delpay]')?.dataset.delpay;
