@@ -20,7 +20,7 @@ test('cada comercio usa una categoría de la lista', () => {
   for (const m of MERCHANTS) assert.ok(CATEGORIES.includes(m.cat), m.name);
 });
 
-test('tarjetas: gasto del mes y cupo disponible (compras de este mes + cuotas que faltan)', async () => {
+test('tarjetas: gasto del mes y cupo disponible (lo facturado sin pagar + compras de este mes + cuotas que faltan)', async () => {
   const { cardMonth } = await import('../js/cards.js');
   const { todayStr, addMonths, monthKey } = await import('../js/util.js');
   const ym = monthKey(todayStr());
@@ -32,7 +32,7 @@ test('tarjetas: gasto del mes y cupo disponible (compras de este mes + cuotas qu
       finance: {
         cards: [visa],
         expenses: [
-          { id: 'a', amount: 30000, cat: 'Supermercado', date: d(-1), cardId: 'v' }, // mes pasado: ya pagado
+          { id: 'a', amount: 30000, cat: 'Supermercado', date: d(-1), cardId: 'v' }, // mes pasado: facturado, se paga este mes
           { id: 'b', amount: 20000, cat: 'Supermercado', date: d(0), cardId: 'v' },
           { id: 'c1', amount: 50000, cat: 'Tiendas', date: d(0), cardId: 'v', groupId: 'g', cuota: [1, 2] },
           { id: 'c2', amount: 50000, cat: 'Tiendas', date: d(1), cardId: 'v', groupId: 'g', cuota: [2, 2] },
@@ -43,8 +43,10 @@ test('tarjetas: gasto del mes y cupo disponible (compras de este mes + cuotas qu
   );
   const m = cardMonth(state.finance.cards[0], ym);
   assert.equal(m.spent, 70000);
-  assert.equal(m.used, 120000);
-  assert.equal(m.avail, 380000);
+  assert.equal(m.used, 150000);
+  assert.equal(m.avail, 350000);
+  state.finance.cards[0].payments = [{ id: 'p', date: todayStr(), amount: 30000 }]; // pagó el estado de cuenta
+  assert.equal(cardMonth(state.finance.cards[0], ym).used, 120000);
 });
 
 test('préstamo compartido: el enlace se lee al revés y no acepta datos malos', async () => {

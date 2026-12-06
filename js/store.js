@@ -8,7 +8,7 @@ const LS_KEY = 'gestion-personal:state';
 // Versión del esquema de datos. Al cambiar la forma de los datos: subirla y agregar un paso en MIGRATIONS.
 export const VERSION = 3;
 // Versión visible de la app. Al cambiarla, quienes ya usan la app ven las novedades una vez.
-export const APP_VERSION = '4.23';
+export const APP_VERSION = '4.24';
 
 export const defaults = () => ({
   app: 'gestion-personal',
@@ -205,7 +205,25 @@ function normalize(o) {
     if (!isObj(l.received)) l.received = {};
     return l;
   });
-  fin.cards = objs(fin.cards).map((c) => ({ ...c, kind: c.kind === 'debit' ? 'debit' : 'credit', limit: pos(c.limit), payDay: Math.min(31, Math.round(pos(c.payDay))) }));
+  // saldo entre meses y día de pago del sueldo
+  if (fin.carry !== undefined) fin.carry = isObj(fin.carry) ? { on: fin.carry.on !== false, ...(/^\d{4}-\d{2}$/.test(fin.carry.from) ? { from: fin.carry.from } : {}), start: n0(fin.carry.start) } : undefined;
+  if (fin.carry === undefined) delete fin.carry;
+  if (fin.payday !== undefined) {
+    const k = fin.payday?.kind;
+    if (['lastBiz', 'firstBiz', 'last', 'day'].includes(k)) fin.payday = { kind: k, ...(k === 'day' ? { day: Math.min(31, Math.max(1, Math.round(n0(fin.payday.day)) || 1)) } : {}) };
+    else delete fin.payday;
+  }
+  const ymdOk = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+  fin.cards = objs(fin.cards).map((c) => {
+    const out = { ...c, kind: c.kind === 'debit' ? 'debit' : 'credit', limit: pos(c.limit), payDay: Math.min(31, Math.round(pos(c.payDay))), closeDay: Math.min(31, Math.round(pos(c.closeDay))) };
+    // ajuste con el banco, estado de cuenta informado y pagos
+    if (isObj(c.base) && ymdOk(c.base.date)) out.base = { date: c.base.date, amount: n0(c.base.amount) };
+    else delete out.base;
+    if (isObj(c.bill) && ymdOk(c.bill.close)) out.bill = { close: c.bill.close, amount: pos(c.bill.amount) };
+    else delete out.bill;
+    out.payments = objs(c.payments).filter((p) => ymdOk(p.date)).map((p) => ({ id: String(p.id || ''), date: p.date, amount: pos(p.amount), ...(p.expenseId ? { expenseId: String(p.expenseId) } : {}) }));
+    return out;
+  });
   o.savings = objs(o.savings).map((m) => ((m.amount = m.type === 'int' ? n0(m.amount) : pos(m.amount)), m));
   o.savingsGoal = pos(o.savingsGoal);
   const ex = o.exercise;

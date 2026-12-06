@@ -6,6 +6,16 @@ import { openSheet } from './util.js';
 
 export const CHANGELOG = [
   {
+    v: '4.24',
+    date: '2026-12-06',
+    title: 'Saldo entre meses, día de sueldo y pagos de tarjeta',
+    items: [
+      '<b>💰 Saldo del mes anterior:</b> lo que te sobra (o te falta) a fin de mes pasa solo al mes siguiente. Puedes elegir desde qué mes contar y con qué saldo partiste (Gastos → Ingresos del mes → Saldo del mes anterior).',
+      '<b>📅 Día de sueldo:</b> elige cuándo te llega (último día hábil, primer día hábil, último día del mes o un día fijo). Considera fines de semana y feriados de Chile, y antes de esa fecha te muestra cuánto tienes de verdad hoy.',
+      '<b>💳 Pagos de tarjeta de crédito:</b> ahora se separan <b>lo que tienes que pagar</b> (el estado de cuenta), la <b>deuda total</b> (cupo usado) y el <b>disponible</b>. Registra tus pagos y usa <b>Ajustar con mi banco</b> para que las cifras cuadren con tu banco. Agrega el día de facturación en Editar tarjeta.',
+    ],
+  },
+  {
     v: '4.23',
     date: '2026-11-16',
     title: 'Instalar más fácil',

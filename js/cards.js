@@ -1,8 +1,14 @@
 // Tarjetas de crédito o débito para repartir gastos, compras en cuotas, gastos fijos y préstamos.
-// Cada gasto puede llevar cardId. Por tarjeta se ve lo gastado en el mes y, en las de crédito con cupo,
-// cuánto queda disponible (aprox.: compras de este mes + cuotas que faltan; los meses pasados se dan por pagados).
+// Cada gasto puede llevar cardId. En las de crédito se separan tres cifras, como en el banco:
+//  - Deuda total (cupo usado): todo lo que debes, incluidas las cuotas que faltan.
+//  - Por pagar: lo facturado en el último estado de cuenta (cierre = día de facturación), menos lo ya pagado.
+//  - Disponible: cupo − deuda total.
+// Con "Ajustar con mi banco" (c.base = { date, amount }) la deuda parte de lo que dice el banco y se mueve
+// con las compras y los pagos (c.payments). Sin ajuste se estima: compras de este mes + cuotas que faltan.
+// Pagar la tarjeta no es un gasto nuevo (las compras ya se anotaron como gastos), salvo que se elija
+// descontarlo del disponible (p. ej., deuda antigua o intereses).
 import { state, save } from './store.js';
-import { esc, uid, money, parseMoney, openSheet, toast, todayStr, monthKey, monthLabel, shortDate } from './util.js';
+import { esc, uid, money, parseMoney, openSheet, toast, todayStr, monthKey, monthLabel, shortDate, addMonths } from './util.js';
 
 export const cards = () => state.finance.cards;
 export const cardById = (id) => (id ? cards().find((c) => c.id === id) : null);
@@ -17,11 +23,58 @@ export function cardSelect(selected = '', label = 'Pagado con') {
     .join('')}</select></label>`;
 }
 
+const chargesOf = (c) => state.finance.expenses.filter((e) => e.cardId === c.id);
+const paymentsOf = (c) => c.payments || [];
+const pad = (n) => String(n).padStart(2, '0');
+const dayOfMonth = (ym, day) => {
+  const [y, m] = ym.split('-').map(Number);
+  return `${ym}-${pad(Math.min(day, new Date(y, m, 0).getDate()))}`;
+};
+const dueTxt = (b) => (b.due ? ` · ${b.due < todayStr() ? 'venció' : 'vence'} el ${dateLong(b.due)}` : '');
+const dateLong = (d) => (d ? new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'short' }).format(new Date(d + 'T12:00')) : '');
+
+// Deuda total de la tarjeta (cupo usado).
+export function cardDebt(c, today = todayStr()) {
+  const ch = chargesOf(c);
+  // c.base.amount = deuda al cierre del día c.base.date; después se suman compras y se restan pagos
+  if (c.base) return Math.round(c.base.amount + sum(ch.filter((e) => e.date > c.base.date)) - sum(paymentsOf(c).filter((p) => p.date > c.base.date)));
+  // sin ajuste: lo facturado que falta pagar + lo comprado después del cierre (incluye cuotas futuras)
+  const b = cardBill(c, today);
+  if (!b) return sum(ch.filter((e) => monthKey(e.date) >= monthKey(today)));
+  return b.amount - b.paid + sum(ch.filter((e) => e.date > b.close));
+}
+
+// Estado de cuenta vigente: último cierre, lo facturado (o lo que dice el banco), lo pagado y lo que falta.
+// Sin día de facturación: lo cargado el mes pasado se paga este mes.
+export function cardBill(c, today = todayStr()) {
+  if (c.kind === 'debit') return null;
+  const ym = monthKey(today);
+  let close;
+  let prev;
+  if (c.closeDay) {
+    close = dayOfMonth(ym, c.closeDay);
+    if (close > today) close = dayOfMonth(addMonths(ym, -1), c.closeDay);
+    prev = dayOfMonth(addMonths(monthKey(close), -1), c.closeDay);
+  } else {
+    close = dayOfMonth(addMonths(ym, -1), 31);
+    prev = dayOfMonth(addMonths(ym, -2), 31);
+  }
+  let due = '';
+  if (c.payDay) {
+    due = dayOfMonth(monthKey(close), c.payDay);
+    if (due <= close) due = dayOfMonth(addMonths(monthKey(close), 1), c.payDay);
+  }
+  const ch = chargesOf(c);
+  const billed = sum(ch.filter((e) => e.date > prev && e.date <= close));
+  const manual = c.bill && c.bill.close === close ? c.bill.amount : null;
+  const amount = manual ?? billed;
+  const paid = sum(paymentsOf(c).filter((p) => p.date > close));
+  return { close, due, billed, amount, manual: manual != null, paid, left: Math.max(0, amount - paid), next: sum(ch.filter((e) => e.date > close && e.date <= today)) };
+}
+
 export function cardMonth(c, ym) {
-  const mine = state.finance.expenses.filter((e) => e.cardId === c.id);
-  const month = mine.filter((e) => monthKey(e.date) === ym);
-  const nowYm = monthKey(todayStr());
-  const used = sum(mine.filter((e) => monthKey(e.date) >= nowYm));
+  const month = chargesOf(c).filter((e) => monthKey(e.date) === ym);
+  const used = cardDebt(c);
   return { month, spent: sum(month), used, avail: c.kind === 'credit' && c.limit ? c.limit - used : null };
 }
 
@@ -37,7 +90,11 @@ export function cardsCard(ym) {
             .map((c) => {
               const m = cardMonth(c, ym);
               return `<div class="item" data-act="card-open" data-id="${c.id}"><span class="emoji">💳</span><div class="grow"><div class="t">${esc(c.name)}</div>
-                <div class="s">${c.kind === 'credit' ? 'Crédito' : 'Débito'}${c.payDay ? ` · se paga el día ${c.payDay}` : ''} · ${m.month.length} ${m.month.length === 1 ? 'movimiento' : 'movimientos'}</div>
+                <div class="s">${c.kind === 'credit' ? 'Crédito' : 'Débito'} · ${m.month.length} ${m.month.length === 1 ? 'movimiento' : 'movimientos'}</div>
+                ${(() => {
+                  const b = cardBill(c);
+                  return b && (b.amount || b.paid) ? `<div class="s ${b.left ? 'warn' : 'pos'}">${b.left ? `Por pagar ${money(b.left)}${dueTxt(b)}` : 'Estado de cuenta pagado ✓'}</div>` : '';
+                })()}
                 ${m.avail != null ? `<div class="bar ${m.avail < 0 ? 'over' : m.used / c.limit >= 0.8 ? 'near' : ''}" style="margin-top:6px"><i style="width:${Math.min(100, (m.used / c.limit) * 100)}%"></i></div><div class="s">${m.avail >= 0 ? `Disponible ${money(m.avail)} de ${money(c.limit)}` : `Te pasaste del cupo en ${money(-m.avail)}`}</div>` : ''}</div>
                 <div class="amount">${money(m.spent)}</div></div>`;
             })
@@ -48,19 +105,31 @@ export function cardsCard(ym) {
 
 export function cardDetail(c, ym, onDone) {
   const m = cardMonth(c, ym);
-  const nowYm = monthKey(todayStr());
+  const b = cardBill(c);
+  const pays = [...paymentsOf(c)].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 6);
   const later = state.finance.expenses.filter((e) => e.cardId === c.id && monthKey(e.date) > ym);
   const fixed = state.finance.fixed.filter((f) => f.cardId === c.id);
   const loans = state.finance.loans.filter((l) => l.cardId === c.id);
   openSheet(
     `<div class="row between"><h3>💳 ${esc(c.name)}</h3><button class="sm" id="edit">Editar</button></div>
-    <div class="breakdown">
-      <div class="row between"><span class="muted">${monthLabel(ym)}</span><b>${money(m.spent)}</b></div>
-      ${later.length ? `<div class="row between"><span class="muted">Cuotas de los meses siguientes</span><span>${money(sum(later))}</span></div>` : ''}
-      ${m.avail != null ? `<div class="row between"><span class="muted">Cupo usado (aprox.)</span><span>${money(m.used)} de ${money(c.limit)}</span></div><div class="row between"><span class="muted">Disponible</span><b>${money(m.avail)}</b></div>` : ''}
-      ${c.payDay ? `<div class="row between"><span class="muted">Día de pago</span><span>${c.payDay} de cada mes</span></div>` : ''}
+    ${
+      b
+        ? `<div class="breakdown">
+      <div class="row between"><span class="muted">Por pagar${dueTxt(b)}</span><b class="${b.left ? 'warn' : 'pos'}">${b.left ? money(b.left) : 'Pagado ✓'}</b></div>
+      <div class="small muted">Estado de cuenta al ${dateLong(b.close)}: ${money(b.amount)} ${b.manual ? '(según tu banco)' : '(estimado con tus compras)'}${b.paid ? ` · pagaste ${money(b.paid)}` : ''}</div>
+      ${b.next ? `<div class="row between"><span class="muted">Para el próximo estado de cuenta</span><span>${money(b.next)}</span></div>` : ''}
+      <div class="row between"><span class="muted">Deuda total (cupo usado)${c.base ? '' : ' · estimada'}</span><span>${money(m.used)}</span></div>
+      ${m.avail != null ? `<div class="row between"><span class="muted">Disponible de ${money(c.limit)}</span><b class="${m.avail < 0 ? 'neg' : ''}">${money(m.avail)}</b></div>` : ''}
     </div>
-    ${m.avail != null && ym === nowYm ? '<div class="small muted" style="margin-top:6px">El cupo es aproximado: suma lo comprado este mes y las cuotas que faltan. Tu banco puede mostrar otra cifra según su fecha de facturación.</div>' : ''}
+    <div class="actions" style="margin-top:8px"><button class="primary" id="pay">💳 Pagar tarjeta</button><button id="adjust">Ajustar con mi banco</button></div>
+    ${
+      pays.length
+        ? `<h4 style="margin:14px 0 4px">Pagos</h4>${pays.map((p) => `<div class="item"><div class="grow"><div class="t">${money(p.amount)}</div><div class="s">${shortDate(p.date)}${p.expenseId ? ' · descontado del disponible' : ''}</div></div><button class="ghost icon sm" data-delpay="${p.id}" aria-label="Eliminar pago">✕</button></div>`).join('')}`
+        : ''
+    }`
+        : `<div class="breakdown"><div class="row between"><span class="muted">${monthLabel(ym)}</span><b>${money(m.spent)}</b></div></div>`
+    }
+    ${later.length ? `<div class="small muted" style="margin-top:6px">Cuotas de los meses siguientes en esta tarjeta: ${money(sum(later))}.</div>` : ''}
     <h4 style="margin:14px 0 4px">Movimientos del mes</h4>
     ${
       m.month.length
@@ -77,9 +146,98 @@ export function cardDetail(c, ym, onDone) {
         close();
         cardSheet(c, onDone);
       };
+      sheet.querySelector('#pay')?.addEventListener('click', () => paySheet(c, () => (onDone(), cardDetail(c, ym, onDone))));
+      sheet.querySelector('#adjust')?.addEventListener('click', () => adjustSheet(c, () => (onDone(), cardDetail(c, ym, onDone))));
+      sheet.addEventListener('click', (e) => {
+        const id = e.target.closest('[data-delpay]')?.dataset.delpay;
+        if (!id || !confirm('¿Eliminar este pago?')) return;
+        const p = paymentsOf(c).find((x) => x.id === id);
+        c.payments = paymentsOf(c).filter((x) => x.id !== id);
+        if (p?.expenseId) state.finance.expenses = state.finance.expenses.filter((x) => x.id !== p.expenseId);
+        save();
+        onDone();
+        cardDetail(c, ym, onDone);
+      });
     }
   );
 }
+
+// Pagar la tarjeta: total facturado, toda la deuda u otro monto.
+function paySheet(c, onDone) {
+  const b = cardBill(c);
+  const debt = cardDebt(c);
+  openSheet(
+    `<h3>Pagar ${esc(c.name)}</h3>
+    <div class="breakdown"><div class="row between"><span class="muted">Por pagar${dueTxt(b)}</span><b>${money(b.left)}</b></div>
+      <div class="row between"><span class="muted">Deuda total</span><span>${money(debt)}</span></div></div>
+    ${
+      c.base
+        ? ''
+        : `<label class="field">Deuda total según tu banco, antes de este pago<input id="base" inputmode="numeric" value="${Math.max(0, debt)}" placeholder="Cupo utilizado"></label>
+      <div class="small muted" style="margin-top:4px">Sale en la app de tu banco como "cupo utilizado" o "deuda total". Se usa para que la deuda y el disponible cuadren con el banco.</div>`
+    }
+    <div class="mchips" style="margin-top:12px">${b.left ? `<button type="button" class="mchip" data-amt="${b.left}">Lo facturado ${money(b.left)}</button>` : ''}${debt > 0 ? `<button type="button" class="mchip" data-amt="${debt}">Toda la deuda ${money(debt)}</button>` : ''}</div>
+    <div class="two"><label class="field">Monto pagado<input id="amt" inputmode="numeric" value="${b.left || ''}" placeholder="Ej: 150000"></label>
+      <label class="field">Fecha<input id="date" type="date" value="${todayStr()}" max="${todayStr()}"></label></div>
+    <label class="mod"><input type="checkbox" class="switch" id="asExp"><span class="grow"><b>Descontar de mi disponible del mes</b><small>Déjalo apagado si las compras de esta tarjeta ya están anotadas como gastos (así no se cuentan dos veces). Actívalo si pagas deuda antigua que no anotaste, o intereses y comisiones.</small></span></label>
+    <div class="actions"><button class="ghost" data-close>Cancelar</button><button class="primary" id="ok">Registrar pago</button></div>`,
+    (sheet, close) => {
+      const $ = (q) => sheet.querySelector(q);
+      sheet.querySelector('.mchips').onclick = (e) => {
+        const a = e.target.closest('[data-amt]')?.dataset.amt;
+        if (a) $('#amt').value = a;
+      };
+      $('#ok').onclick = () => {
+        const amount = parseMoney($('#amt').value);
+        const date = $('#date').value || todayStr();
+        if (!amount) return toast('Escribe el monto que pagaste');
+        if (!c.base) c.base = { date: addDaysStr(date, -1), amount: parseMoney($('#base').value) }; // deuda antes del pago
+        const pay = { id: uid(), date, amount };
+        if ($('#asExp').checked) {
+          pay.expenseId = uid();
+          state.finance.expenses.push({ id: pay.expenseId, amount, cat: 'Deudas / Créditos', desc: `Pago tarjeta ${c.name}`, date });
+        }
+        (c.payments ||= []).push(pay);
+        save();
+        close();
+        toast('Pago registrado 💳');
+        onDone();
+      };
+    }
+  );
+}
+
+// Cuadrar con el banco: deuda total de hoy y lo facturado en el último estado de cuenta.
+function adjustSheet(c, onDone) {
+  const b = cardBill(c);
+  openSheet(
+    `<h3>Ajustar con mi banco</h3>
+    <p class="small muted" style="margin-top:0">Copia las cifras que muestra la app o el estado de cuenta de tu banco. Desde hoy, la deuda se mueve con tus compras y pagos.</p>
+    <label class="field">Deuda total hoy (cupo utilizado)<input id="debt" inputmode="numeric" value="${Math.max(0, cardDebt(c))}"></label>
+    <label class="field">Monto facturado del estado de cuenta al ${dateLong(b.close)}<input id="bill" inputmode="numeric" value="${b.manual ? b.amount : ''}" placeholder="${b.amount ? `Estimado con tus compras: ${money(b.amount)}` : 'Lo que dice el estado de cuenta'}"></label>
+    ${c.closeDay ? '' : '<div class="small muted" style="margin-top:4px">Tip: agrega el día de facturación de la tarjeta (Editar) para que el estado de cuenta se calcule como el del banco.</div>'}
+    <div class="actions"><button class="ghost" data-close>Cancelar</button><button class="primary" id="ok">Guardar</button></div>`,
+    (sheet, close) => {
+      sheet.querySelector('#ok').onclick = () => {
+        const today = todayStr();
+        // la deuda que informa el banco hoy ya incluye las compras y pagos de hoy
+        c.base = { date: today, amount: parseMoney(sheet.querySelector('#debt').value) };
+        const bill = sheet.querySelector('#bill').value.trim();
+        if (bill) c.bill = { close: b.close, amount: parseMoney(bill) };
+        else delete c.bill;
+        save();
+        close();
+        toast('Tarjeta ajustada con tu banco');
+        onDone();
+      };
+    }
+  );
+}
+const addDaysStr = (d, n) => {
+  const x = new Date(d + 'T12:00');
+  x.setDate(x.getDate() + n);
+  return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`;
+};
 
 export function cardSheet(c, onDone) {
   const editing = !!c;
@@ -90,7 +248,8 @@ export function cardSheet(c, onDone) {
       <label class="field">Nombre<input name="name" required maxlength="30" value="${esc(c?.name)}" placeholder="Ej: Visa BancoEstado, CMR Falabella" autocomplete="off"></label>
       <div class="seg" id="kind" style="margin-top:10px"><button type="button" data-k="credit">Crédito</button><button type="button" data-k="debit">Débito</button></div>
       <div id="credit"><div class="two"><label class="field">Cupo total (opcional)<input name="limit" inputmode="numeric" value="${c?.limit || ''}" placeholder="Ej: 800000"></label>
-        <label class="field">Día de pago (opcional)<input name="payDay" inputmode="numeric" maxlength="2" value="${c?.payDay || ''}" placeholder="Ej: 5"></label></div></div>
+        <label class="field">Día de pago (opcional)<input name="payDay" inputmode="numeric" maxlength="2" value="${c?.payDay || ''}" placeholder="Ej: 5"></label></div>
+        <label class="field">Día de facturación o cierre (opcional)<input name="closeDay" inputmode="numeric" maxlength="2" value="${c?.closeDay || ''}" placeholder="Ej: 25 (sale en tu estado de cuenta)"></label></div>
       <p class="small muted">No escribas el número de la tarjeta: solo un nombre para reconocerla.</p>
       <div class="actions">${editing ? '<button type="button" class="danger" id="del">Eliminar</button>' : '<button type="button" class="ghost" data-close>Cancelar</button>'}<button class="primary">Guardar</button></div>
     </form>`,
@@ -111,7 +270,8 @@ export function cardSheet(c, onDone) {
         const name = f.get('name').trim();
         if (!name) return toast('Ponle un nombre a la tarjeta');
         if (/\d{6,}/.test(name.replace(/\s/g, ''))) return toast('No escribas el número de la tarjeta, solo un nombre');
-        const data = { name, kind, limit: kind === 'credit' ? parseMoney(f.get('limit')) : 0, payDay: kind === 'credit' ? Math.min(31, Math.max(0, parseInt(f.get('payDay'), 10) || 0)) : 0 };
+        const day = (k) => (kind === 'credit' ? Math.min(31, Math.max(0, parseInt(f.get(k), 10) || 0)) : 0);
+        const data = { name, kind, limit: kind === 'credit' ? parseMoney(f.get('limit')) : 0, payDay: day('payDay'), closeDay: day('closeDay') };
         if (editing) Object.assign(c, data);
         else cards().push({ id: uid(), ...data });
         save();

@@ -5,6 +5,7 @@ import { loanMonth, loansCard, loanSheet, loanDetail, toggleCuota, loanById, sch
 import { openReport } from '../reports.js';
 import { esc, uid, money, num, compact, parseMoney, openSheet, toast, todayStr, monthKey, addMonths, monthLabel, monthShort, shortDate, vibrate } from '../util.js';
 import { breakdown, breakdownHTML } from '../installments.js';
+import { paydayOf, PAYDAY_KINDS } from '../payday.js';
 import { CATEGORIES, categoryFor, merchantNames } from '../merchants.js';
 import { cardsCard, cardDetail, cardSheet, cardSelect, cardById, cardName, cards, cardMonth } from '../cards.js';
 
@@ -35,17 +36,42 @@ function incomeOf(m) {
 }
 const extrasOf = (m) => state.finance.extras.filter((x) => monthKey(x.date) === m).sort((a, b) => a.date.localeCompare(b.date));
 
-function summary(m) {
+// ---------- saldo que pasa de un mes al siguiente ----------
+// finance.carry = { on, from: 'YYYY-MM', start }: desde qué mes se cuenta y con qué saldo parte.
+// Pasa lo que quedó en la cuenta: ingresos − gastado − enviado a ahorro − prestado. Lo que estaba
+// "por pagar" no salió de la cuenta, así que no se descuenta del traspaso (y vuelve a aparecer si se repite).
+const firstMonth = () =>
+  [...Object.keys(state.finance.income), ...state.finance.expenses.map((e) => monthKey(e.date)), ...state.finance.extras.map((x) => monthKey(x.date))].sort()[0] || monthKey(todayStr());
+export const carryCfg = () => {
+  const c = state.finance.carry;
+  return c?.on === false ? null : { from: c?.from || firstMonth(), start: c?.start || 0 };
+};
+function baseMonth(m) {
   const { value: salary, inherited } = incomeOf(m);
   const extras = extrasOf(m).reduce((a, x) => a + x.amount, 0);
   const lm = loanMonth(m);
   const withdrawn = withdrawalsOf(m).reduce((a, s) => a + s.amount, 0);
-  const income = salary + extras + lm.borrowedIn + lm.repaidIn + withdrawn;
   const spent = expensesOf(m).reduce((a, e) => a + e.amount, 0);
   const moved = movedOf(m);
   const pending = fixedFor(m).filter((f) => !paidOf(f, m)).reduce((a, f) => a + f.amount, 0) + lm.duePending;
   const lent = lm.lentOut;
-  return { salary, inherited, extras, withdrawn, lm, income, spent, moved, pending, lent, avail: income - spent - moved - pending - lent };
+  const own = salary + extras + lm.borrowedIn + lm.repaidIn + withdrawn;
+  return { salary, inherited, extras, withdrawn, lm, own, spent, moved, pending, lent, cash: own - spent - moved - lent };
+}
+// Saldo con que parte el mes m (lo que quedó del anterior).
+export function carryIn(m) {
+  const c = carryCfg();
+  if (!c || m < c.from) return 0;
+  let bal = c.start;
+  for (let x = c.from; x < m && x; x = addMonths(x, 1)) bal += baseMonth(x).cash;
+  return Math.round(bal);
+}
+
+function summary(m) {
+  const b = baseMonth(m);
+  const carry = carryIn(m);
+  const income = b.own + carry;
+  return { ...b, carry, income, avail: income - b.spent - b.moved - b.pending - b.lent, end: income - b.spent - b.moved - b.lent };
 }
 
 // Compras en cuotas con cuota este mes o cuotas pendientes después.
@@ -93,7 +119,10 @@ export function mount(el) {
 
 function render() {
   const list = expensesOf(ym).sort((a, b) => b.date.localeCompare(a.date));
-  const { salary, inherited, extras, withdrawn, lm, income, spent, moved, pending, lent, avail } = summary(ym);
+  const { salary, inherited, extras, withdrawn, lm, income, spent, moved, pending, lent, avail, carry } = summary(ym);
+  const cc = carryCfg();
+  const payday = paydayOf(ym, state.finance.payday);
+  const notYet = payday && salary && ym === monthKey(todayStr()) && todayStr() < payday;
   const extraList = extrasOf(ym);
   const groups = installmentGroups(ym);
   const missingSalary = variable() && state.finance.income[ym] === undefined;
@@ -117,6 +146,7 @@ function render() {
       <div class="small muted">Disponible este mes</div>
       <div class="big ${avail < 0 ? 'neg' : ''}">${money(avail)}</div>
       ${pending ? `<div class="small muted">Ya descuenta ${money(pending)} por pagar este mes</div>` : ''}
+      ${notYet ? `<div class="small" style="margin-top:4px">💡 Hoy tienes ~<b>${money(avail - salary)}</b>: tu sueldo de ${money(salary)} llega el <b>${dateLong(payday)}</b>.</div>` : ''}
       <div class="bar ${spent + moved + pending + lent > income ? 'over' : ''}" style="margin:12px 0 4px"><i style="width:${income ? Math.min(100, ((spent + moved + pending + lent) / income) * 100) : 0}%"></i></div>
       ${missingSalary ? `<div class="banner warn small" style="margin:10px 0 0">Tu sueldo es variable: ingresa el de ${monthLabel(ym)}. <a href="#" data-act="income">Ingresar sueldo</a></div>` : ''}
       <div class="item" style="border:0;padding-bottom:0"><div class="grow t">Ingresos</div><div class="amount pos">${money(income)}</div></div>
@@ -128,8 +158,9 @@ function render() {
     </div>
 
     <div class="card"><div class="row between"><h2 style="margin:0">Ingresos del mes</h2><button class="sm" data-act="extra-new">+ Ingreso</button></div>
-      <div class="item" data-act="income" style="border:0"><div class="grow"><div class="t">Sueldo líquido</div>
-        <div class="s">${variable() ? 'Variable' : 'Fijo'} · ${inherited ? 'el mismo del mes anterior' : salary ? 'ingresado para este mes' : 'aún no lo ingresas'}</div></div>
+      ${cc && ym >= cc.from ? `<div class="item" data-act="carry" style="border:0"><div class="grow"><div class="t">${ym === cc.from ? 'Saldo inicial' : 'Saldo del mes anterior'}</div><div class="s">${ym === cc.from ? 'Lo que tenías al empezar a anotar' : `Lo que quedó de ${monthLabel(addMonths(ym, -1)).toLowerCase()}`}</div></div><div class="amount ${carry < 0 ? 'neg' : 'pos'}">${carry < 0 ? '' : '+'}${money(carry)}</div><span class="muted">✎</span></div>` : ''}
+      <div class="item" data-act="income" style="${cc && ym >= cc.from ? '' : 'border:0'}"><div class="grow"><div class="t">Sueldo líquido</div>
+        <div class="s">${variable() ? 'Variable' : 'Fijo'} · ${inherited ? 'el mismo del mes anterior' : salary ? 'ingresado para este mes' : 'aún no lo ingresas'}${payday ? ` · ${todayStr() >= payday ? 'llegó' : 'llega'} el ${dateLong(payday)}${todayStr() >= payday ? ' ✓' : ''}` : ' · toca para elegir qué día llega'}</div></div>
         <div class="amount">${money(salary)}</div><span class="muted">✎</span></div>
       ${extraList
         .map(
@@ -144,7 +175,7 @@ function render() {
           <div class="amount pos">+${money(s.amount)}</div></a>`
         )
         .join('')}
-      ${extras || withdrawn || lm.incomes.length ? `<div class="row between" style="margin-top:8px"><span class="muted small">Total</span><b>${money(income)}</b></div>` : '<div class="small muted">Bonos, ventas, honorarios, devoluciones… todo lo que entra solo este mes, aparte del sueldo.</div>'}
+      ${extras || withdrawn || lm.incomes.length || carry ? `<div class="row between" style="margin-top:8px"><span class="muted small">Total</span><b>${money(income)}</b></div>` : '<div class="small muted">Bonos, ventas, honorarios, devoluciones… todo lo que entra solo este mes, aparte del sueldo.</div>'}
     </div>
 
     <button class="primary block" data-act="add">+ Agregar gasto</button>
@@ -244,6 +275,7 @@ function onClick(e) {
   else if (act === 'next') ym = addMonths(ym, 1);
   else if (act === 'now') ym = monthKey(todayStr());
   else if (act === 'income') return e.preventDefault(), incomeSheet();
+  else if (act === 'carry') return carrySheet();
   else if (act === 'extra-new') return extraSheet();
   else if (act === 'extra-edit') return extraSheet(state.finance.extras.find((x) => x.id === id));
   else if (act === 'loan-new') return loanSheet(null, render);
@@ -293,6 +325,9 @@ function incomeSheet() {
     <p class="small muted" id="mode-h" style="margin:6px 0 0"></p>
     <form id="f"><label class="field">Monto de ${monthLabel(ym).toLowerCase()}<input name="v" inputmode="numeric" value="${state.finance.income[ym] ?? (mode === 'fixed' ? incomeOf(ym).value || '' : '')}" placeholder="Ej: 1200000"></label>
     ${prev ? `<button type="button" class="ghost sm" id="prev" style="padding:0;margin-top:6px">Usar el del mes anterior (${money(prev)})</button>` : ''}
+    <label class="field">¿Qué día llega?<select name="pk"><option value="">No lo sé / no aplica</option>${PAYDAY_KINDS.map((k) => `<option value="${k.id}" ${state.finance.payday?.kind === k.id ? 'selected' : ''}>${k.name}</option>`).join('')}</select></label>
+    <label class="field" id="pd-w" hidden>Día del mes<input name="pd" inputmode="numeric" maxlength="2" value="${state.finance.payday?.day || ''}" placeholder="Ej: 25"></label>
+    <div class="small muted" id="pd-h" style="margin-top:6px"></div>
     <div class="actions"><button type="button" class="ghost" data-close>Cancelar</button><button class="primary">Guardar</button></div></form>`,
     (sheet, close) => {
       const $ = (q) => sheet.querySelector(q);
@@ -308,6 +343,16 @@ function incomeSheet() {
         if (b) (mode = b.dataset.m), draw();
       };
       $('#prev')?.addEventListener('click', () => ($('#f').elements.v.value = prev));
+      // fecha de llegada: se muestra la de este mes con los días hábiles de Chile
+      const pdDraw = () => {
+        const f = $('#f').elements;
+        $('#pd-w').hidden = f.pk.value !== 'day';
+        const d = paydayOf(ym, { kind: f.pk.value, day: parseInt(f.pd.value, 10) || 0 });
+        $('#pd-h').textContent = d ? `En ${monthLabel(ym).toLowerCase()} llega el ${dateLong(d)}. Se consideran fines de semana y feriados de Chile; si un día fijo cae en uno, se adelanta al día hábil anterior.` : '';
+      };
+      $('#f').elements.pk.onchange = pdDraw;
+      $('#f').elements.pd.oninput = pdDraw;
+      pdDraw();
       draw();
       $('#f').addEventListener('submit', (ev) => {
         ev.preventDefault();
@@ -318,13 +363,54 @@ function incomeSheet() {
           for (let k = keys[0]; k && k < ym; k = addMonths(k, 1)) if (state.finance.income[k] === undefined) state.finance.income[k] = incomeOf(k).value;
         }
         state.finance.salaryMode = mode;
-        const raw = new FormData(ev.target).get('v');
+        const fd = new FormData(ev.target);
+        const pk = fd.get('pk');
+        if (pk) state.finance.payday = { kind: pk, ...(pk === 'day' ? { day: Math.min(31, Math.max(1, parseInt(fd.get('pd'), 10) || 1)) } : {}) };
+        else delete state.finance.payday;
+        const raw = fd.get('v');
         if (String(raw).trim() === '') delete state.finance.income[ym];
         else state.finance.income[ym] = parseMoney(raw);
         save();
         close();
         render();
       });
+    }
+  );
+}
+
+const dateLong = (d) => new Intl.DateTimeFormat('es-CL', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(d + 'T12:00'));
+
+// Traspaso de saldos: desde qué mes y con cuánto partir (lo que de verdad tenías en tu cuenta).
+function carrySheet() {
+  const c = state.finance.carry || {};
+  const on = c.on !== false;
+  const from = c.from || carryCfg()?.from || monthKey(todayStr());
+  const months = Array.from({ length: 24 }, (_, i) => addMonths(monthKey(todayStr()), -i));
+  if (!months.includes(from)) months.push(from);
+  openSheet(
+    `<h3>Saldo entre meses</h3>
+    <p class="small muted" style="margin-top:0">Lo que te queda a fin de mes (ingresos − gastos − ahorro − préstamos dados) pasa al mes siguiente como "Saldo del mes anterior". Si gastas más de lo que entra, pasa en negativo.</p>
+    <label class="mod"><input type="checkbox" class="switch" id="on" ${on ? 'checked' : ''}><span class="grow"><b>Traspasar el saldo al mes siguiente</b></span></label>
+    <div id="opts">
+      <label class="field">Empezar a contar desde<select id="from">${months.sort().reverse().map((m) => `<option value="${m}" ${m === from ? 'selected' : ''}>${monthLabel(m)}</option>`).join('')}</select></label>
+      <label class="field">Saldo con que partiste ese mes (opcional)<input id="start" inputmode="numeric" value="${c.start ? c.start : ''}" placeholder="Ej: lo que tenías en tu cuenta"></label>
+      <div class="small muted" style="margin-top:6px">Tip: si los meses anteriores no los anotaste completos, empieza desde este mes y pon como saldo inicial lo que tienes hoy en tu cuenta.</div>
+    </div>
+    <div class="actions"><button class="ghost" data-close>Cancelar</button><button class="primary" id="ok">Guardar</button></div>`,
+    (sheet, close) => {
+      const $ = (q) => sheet.querySelector(q);
+      const drawOn = () => ($('#opts').hidden = !$('#on').checked);
+      $('#on').onchange = drawOn;
+      drawOn();
+      $('#ok').onclick = () => {
+        const raw = $('#start').value.trim();
+        const start = (raw.startsWith('-') ? -1 : 1) * parseMoney(raw);
+        state.finance.carry = { on: $('#on').checked, from: $('#from').value, start };
+        save();
+        close();
+        toast($('#on').checked ? 'Listo: el saldo pasa de un mes al siguiente' : 'Traspaso de saldo desactivado');
+        render();
+      };
     }
   );
 }
@@ -434,6 +520,7 @@ function monthReport(m) {
       <div><b class="${s.avail < 0 ? 'neg' : 'pos'}">${money(s.avail)}</b><span>Disponible</span></div>
     </div>
     <h2>Ingresos</h2><table><tbody>
+      ${s.carry ? row('Saldo del mes anterior', money(s.carry), s.carry < 0 ? 'neg' : '') : ''}
       ${row(`Sueldo${s.inherited ? ' (del mes anterior)' : ''}`, money(s.salary))}
       ${s.extras ? row('Otros ingresos', money(s.extras)) : ''}
       ${s.withdrawn ? row('Retiros de ahorro usados', money(s.withdrawn)) : ''}
