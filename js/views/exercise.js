@@ -4,7 +4,7 @@ import { state, save, routineSnap } from '../store.js';
 import { latestWeight } from '../calc.js';
 import { esc, uid, num, openSheet, toast, todayStr, addDays, dayLabel, weekdayIndex, shortDate, vibrate, numberPad, DAYS, DAYS_SHORT } from '../util.js';
 import { lineChart } from '../charts.js';
-import { LIBRARY, MUSCLES, muscleOf, restFor, historyOf, bestBefore, lastSession, records, setsByMuscle, sessionOf, TEMPLATES, startRest, stopRest, SET_TYPES, nextType, startSession, finishSession, cancelSession, streak, monthCount, noteOf, setNote, lastNote } from '../gym.js';
+import { LIBRARY, EQUIP, MUSCLES, muscleOf, restFor, historyOf, bestBefore, lastSession, records, setsByMuscle, sessionOf, TEMPLATES, startRest, stopRest, SET_TYPES, nextType, startSession, finishSession, cancelSession, streak, monthCount, noteOf, setNote, lastNote } from '../gym.js';
 import { key } from '../merchants.js';
 import { discoverHTML, handleDiscover } from '../modules.js';
 import { importSheet, parseRoutines } from '../importer.js';
@@ -361,7 +361,7 @@ function logSheet(rid, id) {
     ${prevNote ? `<div class="note-remind">📝 <b>Nota de la última vez</b> (${shortDate(prevNote.d)}): ${esc(prevNote.note)}</div>` : ''}
     <div class="sethead"><span>Serie</span><span>Repeticiones</span><span>Peso (kg)</span><span>Hecha</span></div>
     <div id="rows" class="setrows"></div>
-    <button class="ghost block sm" id="addset">+ Agregar serie</button>
+    <div class="two setbtns"><button class="ghost sm" id="delset">− Quitar serie</button><button class="ghost sm" id="addset">+ Agregar serie</button></div>
     <label class="field" for="exnote">📝 Nota para la próxima vez <span class="muted small">(opcional)</span></label>
     <div class="mchips note-chips">${['RIR 0', 'RIR 1', 'RIR 2', 'Podía más reps', 'Subir peso', 'Bajar peso', 'Cuidar la técnica'].map((c) => `<button type="button" class="mchip" data-chip="${c}">${c}</button>`).join('')}</div>
     <textarea id="exnote" rows="2" maxlength="300" placeholder="Ej: quedé con RIR 1, podía sacar 4 reps más">${esc(noteOf(it.name, date))}</textarea>
@@ -462,6 +462,16 @@ function logSheet(rid, id) {
         const last = rows[rows.length - 1] || prefill(0);
         rows.push({ r: last.r, kg: last.kg, done: false, ...(last.k && last.k !== 'w' ? { k: last.k } : {}) });
         closePad();
+        draw();
+      };
+      // Quita la última serie; si ya estaba registrada, pregunta antes y la borra del registro.
+      $('#delset').onclick = () => {
+        if (rows.length <= 1) return toast('Debe quedar al menos una serie');
+        const last = rows[rows.length - 1];
+        if (last.done && !confirm(`La serie ${rows.length} ya está registrada (${last.r} reps · ${kgTxt(last.kg)} kg). ¿Quitarla?`)) return;
+        rows.pop();
+        closePad();
+        if (last.done) persist();
         draw();
       };
       $('#rest').onclick = (e) => {
@@ -614,25 +624,33 @@ function discardSheet() {
 function libraryBrowser(box, onPick) {
   const own = [...new Set(ex().routines.flatMap((r) => r.items.map((it) => it.name)))].filter((n) => !muscleOf(n) || !LIBRARY.some((e) => key(e.name) === key(n)));
   let muscle = '';
+  let eq = '';
   let q = '';
+  const eqOf = new Map(LIBRARY.map((e) => [e.name, e.eq]));
   box.innerHTML = `<input class="lib-q" placeholder="Buscar ejercicio" autocomplete="off" aria-label="Buscar ejercicio">
     <div class="mchips lib-m">${['', ...MUSCLES, ...(own.length ? ['Mis ejercicios'] : [])].map((m) => `<button type="button" class="mchip" data-m="${m}">${m || 'Todos'}</button>`).join('')}</div>
+    <div class="mchips lib-m lib-e">${['', ...Object.keys(EQUIP)].map((k) => `<button type="button" class="mchip" data-e="${k}">${k ? EQUIP[k] : 'Todo implemento'}</button>`).join('')}</div>
     <div class="lib-list"></div>`;
   const draw = () => {
-    box.querySelectorAll('.lib-m .mchip').forEach((b) => b.classList.toggle('ok', b.dataset.m === muscle));
-    const groups = (muscle === 'Mis ejercicios' ? [] : muscle ? [muscle] : MUSCLES).map((m) => [m, LIBRARY.filter((e) => e.m === m).map((e) => e.name)]);
-    if (own.length && (!muscle || muscle === 'Mis ejercicios')) groups.push(['Mis ejercicios', own]);
+    box.querySelectorAll('.lib-m .mchip[data-m]').forEach((b) => b.classList.toggle('ok', b.dataset.m === muscle));
+    box.querySelectorAll('.lib-e .mchip').forEach((b) => b.classList.toggle('ok', b.dataset.e === eq));
+    const groups = (muscle === 'Mis ejercicios' ? [] : muscle ? [muscle] : MUSCLES).map((m) => [m, LIBRARY.filter((e) => e.m === m && (!eq || e.eq === eq)).map((e) => e.name)]);
+    if (own.length && !eq && (!muscle || muscle === 'Mis ejercicios')) groups.push(['Mis ejercicios', own]);
     const kq = key(q);
     box.querySelector('.lib-list').innerHTML =
       groups
         .map(([m, names]) => [m, names.filter((n) => !kq || key(n).includes(kq))])
         .filter(([, names]) => names.length)
-        .map(([m, names]) => `<div class="lib-g">${m}</div>${names.map((n) => `<button type="button" class="lib-item" data-n="${esc(n)}"><span>${esc(n)}</span><span class="muted">${historyOf(n).length ? `${historyOf(n).length} ses.` : ''} ›</span></button>`).join('')}`)
+        .map(([m, names]) => `<div class="lib-g">${m}</div>${names.map((n) => `<button type="button" class="lib-item" data-n="${esc(n)}"><span>${esc(n)}${eqOf.get(n) && !eq ? `<small class="muted lib-eq">${EQUIP[eqOf.get(n)]}</small>` : ''}</span><span class="muted">${historyOf(n).length ? `${historyOf(n).length} ses.` : ''} ›</span></button>`).join('')}`)
         .join('') || '<div class="small muted" style="padding:10px 0">No hay ejercicios con ese nombre. Escríbelo tal cual en la rutina para crearlo.</div>';
   };
   box.querySelector('.lib-m').onclick = (e) => {
     const b = e.target.closest('[data-m]');
     if (b) (muscle = b.dataset.m), draw();
+  };
+  box.querySelector('.lib-e').onclick = (e) => {
+    const b = e.target.closest('[data-e]');
+    if (b) (eq = b.dataset.e), draw();
   };
   box.querySelector('.lib-q').oninput = (e) => ((q = e.target.value), draw());
   box.querySelector('.lib-list').onclick = (e) => {

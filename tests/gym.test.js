@@ -2,7 +2,7 @@ import './setup.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { state, withDefaults } from '../js/store.js';
-import { muscleOf, restFor, e1rm, historyOf, bestBefore, lastSession, records, setsByMuscle, sessionOf, TEMPLATES, LIBRARY } from '../js/gym.js';
+import { muscleOf, restFor, e1rm, historyOf, bestBefore, lastSession, records, setsByMuscle, sessionOf, TEMPLATES, LIBRARY, EQUIP } from '../js/gym.js';
 
 const routine = { id: 'r', name: 'Pierna', days: [0], mins: 60, intensity: 'moderada', items: [{ id: 'a', name: 'Sentadilla', sets: 4, reps: '8' }, { id: 'b', name: 'Curl femoral', sets: 3, reps: '12' }] };
 
@@ -121,4 +121,13 @@ test('notas por ejercicio: se guardan por día y la próxima vez se recuerda la 
   // se valida al cargar: texto con comillas se conserva; basura se descarta
   const st = withDefaults({ exercise: { notes: { '2026-11-03': { sentadilla: { note: 'me costó la "bajada"' }, x: 5 }, malo: 'y' } } });
   assert.deepEqual(st.exercise.notes, { '2026-11-03': { sentadilla: { note: 'me costó la "bajada"' } } });
+});
+
+test('biblioteca: sin nombres repetidos, cada ejercicio con implemento y variantes por implemento', () => {
+  const names = LIBRARY.map((e) => e.name);
+  assert.equal(new Set(names).size, names.length);
+  assert.ok(LIBRARY.every((e) => EQUIP[e.eq]));
+  assert.ok(LIBRARY.length >= 180);
+  for (const k of ['B', 'M', 'P', 'Q']) assert.ok(LIBRARY.filter((e) => e.m === 'Pecho' && e.eq === k).length >= 2, k);
+  assert.equal(muscleOf('Curl femoral sentado'), 'Piernas');
 });

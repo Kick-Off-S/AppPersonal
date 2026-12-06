@@ -6,6 +6,15 @@ import { openSheet } from './util.js';
 
 export const CHANGELOG = [
   {
+    v: '4.27',
+    date: '2026-12-06',
+    title: 'Más ejercicios y quitar series',
+    items: [
+      '<b>📚 Biblioteca más grande:</b> casi 190 ejercicios, con variantes con barra, mancuernas, polea, máquina, peso corporal y kettlebell o banda. Puedes filtrar por músculo y por implemento.',
+      '<b>− Quitar serie:</b> si agregaste una serie de más, ahora la puedes quitar. Si ya estaba registrada, te pregunta antes de borrarla.',
+    ],
+  },
+  {
     v: '4.26',
     date: '2026-12-06',
     title: 'Deuda de tarjeta corregida',

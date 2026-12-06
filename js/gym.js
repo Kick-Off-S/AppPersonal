@@ -14,18 +14,70 @@ import { uid } from './util.js';
 import { key } from './merchants.js';
 
 export const MUSCLES = ['Pecho', 'Espalda', 'Hombros', 'Bíceps', 'Tríceps', 'Piernas', 'Glúteos', 'Core', 'Cardio'];
+// Implemento: B barra · M mancuernas · P polea · Q máquina · C peso corporal · K kettlebell o banda.
+// Los nombres antiguos se mantienen tal cual (el historial de cada ejercicio se guarda por nombre).
+export const EQUIP = { B: 'Barra', M: 'Mancuernas', P: 'Polea', Q: 'Máquina', C: 'Peso corporal', K: 'Kettlebell / banda' };
 const LIB = {
-  Pecho: ['Press banca', 'Press banca inclinado', 'Press con mancuernas', 'Press inclinado con mancuernas', 'Aperturas', 'Cruce de poleas', 'Press en máquina', 'Fondos', 'Flexiones'],
-  Espalda: ['Dominadas', 'Jalón al pecho', 'Remo con barra', 'Remo con mancuerna', 'Remo en polea', 'Remo en máquina', 'Peso muerto', 'Pullover', 'Hiperextensiones'],
-  Hombros: ['Press militar', 'Press de hombros con mancuernas', 'Elevaciones laterales', 'Elevaciones frontales', 'Pájaros', 'Face pull', 'Encogimientos'],
-  Bíceps: ['Curl bíceps', 'Curl con barra', 'Curl martillo', 'Curl concentrado', 'Curl en polea', 'Curl predicador'],
-  Tríceps: ['Extensión tríceps', 'Press francés', 'Extensión en polea', 'Patada de tríceps', 'Press cerrado', 'Fondos en banco'],
-  Piernas: ['Sentadilla', 'Sentadilla frontal', 'Sentadilla búlgara', 'Prensa', 'Hack squat', 'Zancadas', 'Extensión de cuádriceps', 'Curl femoral', 'Peso muerto rumano', 'Pantorrillas'],
-  Glúteos: ['Hip thrust', 'Puente de glúteo', 'Patada de glúteo', 'Abducción de cadera', 'Step up'],
-  Core: ['Plancha', 'Plancha lateral', 'Abdominales', 'Crunch en polea', 'Elevación de piernas', 'Rueda abdominal', 'Russian twist'],
-  Cardio: ['Trote', 'Cinta', 'Bicicleta estática', 'Elíptica', 'Remo (máquina)', 'Escaladora', 'Saltar la cuerda', 'Burpees'],
+  Pecho: [
+    'Press banca|B', 'Press banca inclinado|B', 'Press declinado|B', 'Press banca en Smith|Q', 'Press inclinado en Smith|Q',
+    'Press con mancuernas|M', 'Press inclinado con mancuernas|M', 'Press declinado con mancuernas|M', 'Press con mancuernas agarre neutro|M',
+    'Aperturas|M', 'Aperturas inclinadas con mancuernas|M',
+    'Cruce de poleas|P', 'Cruce de poleas bajo|P', 'Cruce de poleas alto|P', 'Press en polea|P', 'Aperturas en polea unilateral|P',
+    'Press en máquina|Q', 'Press inclinado en máquina|Q', 'Aperturas en máquina (peck deck)|Q', 'Fondos asistidos en máquina|Q',
+    'Fondos|C', 'Flexiones|C', 'Flexiones inclinadas|C', 'Flexiones declinadas|C',
+  ],
+  Espalda: [
+    'Remo con barra|B', 'Remo Pendlay|B', 'Remo con barra T|B', 'Peso muerto|B', 'Peso muerto sumo|B', 'Peso muerto con trap bar|B', 'Rack pull|B', 'Buenos días|B',
+    'Remo con mancuerna|M', 'Remo con mancuernas en banco inclinado|M', 'Peso muerto con mancuernas|M', 'Pullover|M',
+    'Jalón al pecho|P', 'Jalón agarre estrecho|P', 'Jalón supino|P', 'Jalón con brazos rectos|P', 'Remo en polea|P', 'Remo en polea agarre ancho|P', 'Remo unilateral en polea|P', 'Pullover en polea|P',
+    'Remo en máquina|Q', 'Remo en máquina unilateral|Q', 'Remo en Smith|Q', 'Dominadas asistidas en máquina|Q',
+    'Dominadas|C', 'Dominadas supinas|C', 'Remo invertido|C', 'Hiperextensiones|C',
+  ],
+  Hombros: [
+    'Press militar|B', 'Press militar sentado|B', 'Remo al mentón|B', 'Encogimientos|B', 'Press landmine|B',
+    'Press de hombros con mancuernas|M', 'Press Arnold|M', 'Elevaciones laterales|M', 'Elevaciones frontales|M', 'Pájaros|M', 'Encogimientos con mancuernas|M', 'Elevaciones en Y|M',
+    'Elevaciones laterales en polea|P', 'Elevaciones frontales en polea|P', 'Pájaros en polea|P', 'Face pull|P', 'Remo al mentón en polea|P',
+    'Press de hombros en máquina|Q', 'Press militar en Smith|Q', 'Elevaciones laterales en máquina|Q', 'Pájaros en máquina (peck deck inverso)|Q',
+    'Elevaciones frontales con disco|K',
+  ],
+  Bíceps: [
+    'Curl con barra|B', 'Curl con barra Z|B', 'Curl predicador|B', 'Curl invertido|B', 'Curl 21|B',
+    'Curl bíceps|M', 'Curl alterno con mancuernas|M', 'Curl martillo|M', 'Curl concentrado|M', 'Curl inclinado con mancuernas|M', 'Curl araña|M', 'Curl predicador con mancuerna|M',
+    'Curl en polea|P', 'Curl martillo en polea con cuerda|P', 'Curl bayesian en polea|P',
+    'Curl en máquina|Q',
+  ],
+  Tríceps: [
+    'Press francés|B', 'Press cerrado|B', 'Press JM|B',
+    'Extensión tríceps|M', 'Extensión tras nuca con mancuerna|M', 'Press francés con mancuernas|M', 'Patada de tríceps|M',
+    'Extensión en polea|P', 'Extensión en polea con cuerda|P', 'Extensión en polea con barra|P', 'Extensión tras nuca en polea|P', 'Extensión unilateral en polea|P',
+    'Extensión de tríceps en máquina|Q',
+    'Fondos en banco|C', 'Fondos en paralelas|C', 'Flexiones diamante|C',
+  ],
+  Piernas: [
+    'Sentadilla|B', 'Sentadilla frontal|B', 'Sentadilla búlgara|M', 'Zancadas|M', 'Peso muerto rumano|B', 'Sentadilla sumo|B', 'Peso muerto a una pierna|M',
+    'Sentadilla goblet|M', 'Sentadilla con mancuernas|M', 'Zancadas caminando|M', 'Zancada inversa|M', 'Peso muerto rumano con mancuernas|M',
+    'Prensa|Q', 'Prensa unilateral|Q', 'Hack squat|Q', 'Sentadilla en Smith|Q', 'Sentadilla pendular|Q', 'Extensión de cuádriceps|Q', 'Extensión de cuádriceps unilateral|Q',
+    'Curl femoral|Q', 'Curl femoral sentado|Q', 'Curl femoral acostado|Q', 'Curl femoral de pie|Q', 'Aductores en máquina|Q',
+    'Pantorrillas|Q', 'Pantorrillas de pie|Q', 'Pantorrillas sentado|Q', 'Pantorrillas en prensa|Q',
+    'Curl nórdico|C', 'Sissy squat|C', 'Sentadilla con salto|C',
+  ],
+  Glúteos: [
+    'Hip thrust|B', 'Hip thrust unilateral|C', 'Hip thrust con mancuerna|M', 'Hip thrust en máquina|Q',
+    'Puente de glúteo|C', 'Puente de glúteo unilateral|C', 'Hiperextensiones para glúteo|C',
+    'Patada de glúteo|C', 'Patada de glúteo en polea|P', 'Patada de glúteo en máquina|Q', 'Pull through en polea|P', 'Abducción en polea|P',
+    'Abducción de cadera|Q', 'Step up|M', 'Kettlebell swing|K', 'Abducción con banda|K', 'Caminata lateral con banda|K',
+  ],
+  Core: [
+    'Plancha|C', 'Plancha lateral|C', 'Abdominales|C', 'Crunch inverso|C', 'Elevación de piernas|C', 'Elevación de piernas colgado|C', 'Elevación de rodillas en paralelas|C',
+    'Russian twist|C', 'Mountain climbers|C', 'Dead bug|C', 'Hollow hold|C', 'Bicicleta abdominal|C', 'V-ups|C', 'Rueda abdominal|C',
+    'Crunch en polea|P', 'Pallof press|P', 'Leñador en polea|P', 'Crunch en máquina|Q', 'Paseo del granjero|M',
+  ],
+  Cardio: [
+    'Trote|C', 'Cinta|Q', 'Caminata inclinada|Q', 'Bicicleta estática|Q', 'Spinning|Q', 'Elíptica|Q', 'Remo (máquina)|Q', 'Escaladora|Q', 'Air bike|Q',
+    'Saltar la cuerda|C', 'Burpees|C', 'Saltos de tijera|C', 'HIIT|C', 'Natación|C', 'Ciclismo|C',
+  ],
 };
-export const LIBRARY = Object.entries(LIB).flatMap(([m, names]) => names.map((name) => ({ name, m })));
+export const LIBRARY = Object.entries(LIB).flatMap(([m, list]) => list.map((x) => { const [name, eq] = x.split('|'); return { name, m, eq }; }));
 const BY_KEY = new Map(LIBRARY.map((e) => [key(e.name), e]));
 
 // Grupo muscular de un ejercicio (nombre exacto, o que empiece con uno conocido: "Sentadilla con barra").
