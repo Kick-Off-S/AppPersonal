@@ -6,6 +6,14 @@ import { openSheet } from './util.js';
 
 export const CHANGELOG = [
   {
+    v: '4.28',
+    date: '2026-12-06',
+    title: 'Ver cómo se hace cada ejercicio',
+    items: [
+      '<b>▶️ Ver cómo se hace:</b> al registrar un ejercicio, o en su historial desde la biblioteca, toca este botón para ver videos de la técnica en YouTube. Necesita internet.',
+    ],
+  },
+  {
     v: '4.27',
     date: '2026-12-06',
     title: 'Más ejercicios y quitar series',

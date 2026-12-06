@@ -329,6 +329,15 @@ function onClick(e) {
 // Registro serie a serie: reps y kg de cada serie, precargados con la última vez. Al marcar una serie
 // parte el descanso. Todo con botones y el teclado de la app (el del sistema, dentro de una hoja, falla
 // en el teléfono).
+// "Ver cómo se hace": abre YouTube con la búsqueda del ejercicio (fuera de la app, necesita internet).
+const howUrl = (name) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`cómo hacer ${name} técnica correcta`);
+const howBtn = (name) => `<button type="button" class="ghost sm howto" data-how="${esc(name)}">▶️ Ver cómo se hace</button>`;
+const bindHow = (sheet) =>
+  sheet.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-how]');
+    if (b) window.open(howUrl(b.dataset.how), '_blank', 'noopener');
+  });
+
 function logSheet(rid, id) {
   const r = ex().routines.find((x) => x.id === rid);
   const it = r.items.find((x) => x.id === id);
@@ -356,6 +365,7 @@ function logSheet(rid, id) {
       <button type="button" class="ghost sm" id="tipok">Entendido, no mostrar más</button></div>`
     }
     <div class="small muted" style="margin-top:-4px">${[itemTxt(it) ? 'Plan: ' + esc(itemTxt(it)) : '', muscle, it.note ? esc(it.note) : ''].filter(Boolean).join(' · ')}</div>
+    ${howBtn(it.name)}
     ${prev ? `<div class="small" style="margin-top:4px">Última vez (${shortDate(prev.d)}): ${prev.sets.map(setTxt).join(' · ')}</div>` : ''}
     ${best ? `<div class="small">Tu mejor marca: <b>${kgTxt(best)} kg</b></div>` : ''}
     ${prevNote ? `<div class="note-remind">📝 <b>Nota de la última vez</b> (${shortDate(prevNote.d)}): ${esc(prevNote.note)}</div>` : ''}
@@ -371,6 +381,7 @@ function logSheet(rid, id) {
     <div class="actions">${logged.length ? '<button class="ghost" id="clear">Borrar registro</button>' : ''}<button class="primary" data-close>Listo</button></div>`,
     (sheet, close) => {
       const $ = (q) => sheet.querySelector(q);
+      bindHow(sheet);
       const persist = () => {
         const done = rows.filter((x) => x.done);
         const map = ((ex().done[date] ||= {})[rid] ||= {});
@@ -527,6 +538,7 @@ function historySheet(name) {
   const pts = h.filter((x) => x.best).map((x) => ({ date: x.d, v: x.best }));
   openSheet(
     `<h3>${esc(name)}</h3>
+    ${howBtn(name)}
     <div class="macros m3" style="margin-top:4px"><div><b>${kgTxt(best)} kg</b><span>Mejor peso</span></div><div><b>${kgTxt(rm)} kg</b><span>1RM estimado</span></div><div><b>${h.length}</b><span>Sesiones</span></div></div>
     ${pts.length > 1 ? `<div style="margin-top:8px">${lineChart({ points: pts, fmt: (v) => kgTxt(v), label: `Mejor peso por sesión en ${name}` })}</div>` : ''}
     <div style="margin-top:8px">${[...h]
@@ -535,7 +547,8 @@ function historySheet(name) {
       .map((x) => `<div class="item"><div class="grow"><div class="t">${shortDate(x.d)}</div><div class="s">${x.sets.map(setTxt).join(' · ')}</div>${x.note ? `<div class="s note-line">📝 ${esc(x.note)}</div>` : ''}</div><div class="amount small">${x.vol ? num(x.vol) + ' kg' : ''}</div></div>`)
       .join('') || '<div class="small muted">Aún no hay series registradas.</div>'}</div>
     <p class="small muted">El 1RM es una estimación del peso máximo para una repetición (fórmula de Epley, con series de hasta 12 repeticiones). No lo pruebes sin supervisión.</p>
-    <div class="actions"><button class="primary" data-close>Listo</button></div>`
+    <div class="actions"><button class="primary" data-close>Listo</button></div>`,
+    bindHow
   );
 }
 
